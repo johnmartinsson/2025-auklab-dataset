@@ -1,0 +1,162 @@
+import random
+from datetime import timedelta
+
+import yaml
+
+from src.common import bytes_to_gb, file_contains_event, get_event_times_by_station, load_identifier_station_map, load_line_list, make_file_manifest_row, normalize_start_time, parse_config_datetime, parse_file_location_id, parse_file_start_time, sum_file_size_bytes, write_manifest
+from src.data_loading.auklab_db import load_station_events
+
+
+VALID_AUDIO_FILES_PATH = 'valid_audio_files.txt'
+VALID_VIDEO_FILES_PATH = 'valid_video_files.txt'
+AUDIO_MANIFEST_PATH = 'main_data_audio_manifest.csv'
+VIDEO_MANIFEST_PATH = 'main_data_video_manifest.csv'
+DATA_RELEASE_CONFIG_PATH = 'config/data_release.yaml'
+MAIN_CONFIG_PATH = 'config/config.yaml'
+CAMERA_CONFIG_PATH = 'config/camera_config.json'
+COMPRESSION_RATIO = 0.04
+RANDOM_SEED = 2025
+AUDIO_FILE_DURATION = timedelta(minutes=10)
+VIDEO_FILE_DURATION = timedelta(minutes=10)
+
+
+def get_audio_date_range(config):
+	date_config = config['main_data']['audio']
+	return (
+		parse_config_datetime(date_config['start_date']),
+		parse_config_datetime(date_config['end_date'], is_end=True),
+	)
+
+
+def get_video_date_range(config):
+	date_config = config['main_data']['video']
+	return (
+		parse_config_datetime(date_config['start_date']),
+		parse_config_datetime(date_config['end_date'], is_end=True),
+	)
+
+
+def build_audio_manifest(config):
+	start_date, end_date = get_audio_date_range(config)
+	manifest_rows = []
+
+	for file_path in load_line_list(VALID_AUDIO_FILES_PATH):
+		start_time = parse_file_start_time(file_path)
+		if start_time is None or start_time < start_date or start_time > end_date:
+			continue
+
+		manifest_rows.append(make_file_manifest_row(file_path, start_time))
+
+	write_manifest(AUDIO_MANIFEST_PATH, manifest_rows)
+
+	total_size_bytes = sum_file_size_bytes(manifest_rows)
+	estimated_compressed_size_bytes = total_size_bytes * COMPRESSION_RATIO
+	return len(manifest_rows), total_size_bytes, estimated_compressed_size_bytes
+
+
+def build_video_manifest(release_config, db_path, estimated_compressed_audio_size_bytes):
+	start_date, end_date = get_video_date_range(release_config)
+	identifier_station_map = load_identifier_station_map(CAMERA_CONFIG_PATH, 'cameras')
+	station_events = load_station_events(db_path)
+	event_times_by_station = get_event_times_by_station(
+		station_events,
+		set(identifier_station_map.values()),
+		start_date,
+		end_date,
+	)
+	video_files_by_start_time = {}
+	event_window_start_times = set()
+
+	for file_path in load_line_list(VALID_VIDEO_FILES_PATH):
+		start_time = parse_file_start_time(file_path)
+		if start_time is None:
+			continue
+
+		normalized_start_time = normalize_start_time(start_time)
+		if normalized_start_time < start_date or normalized_start_time > end_date:
+			continue
+
+		station_name = identifier_station_map.get(parse_file_location_id(file_path))
+		if not station_name:
+			continue
+
+		video_files_by_start_time.setdefault(normalized_start_time, []).append(file_path)
+		if file_contains_event(normalized_start_time, event_times_by_station.get(station_name, []), VIDEO_FILE_DURATION):
+			event_window_start_times.add(normalized_start_time)
+
+	selected_start_times = set(event_window_start_times)
+	event_manifest_rows = [
+		make_file_manifest_row(file_path, start_time)
+		for start_time in sorted(event_window_start_times)
+		for file_path in video_files_by_start_time.get(start_time, [])
+	]
+	event_video_size_bytes = sum_file_size_bytes(event_manifest_rows)
+	remaining_budget_bytes = release_config['main_data']['target_size_gb'] * 1_000_000_000 - estimated_compressed_audio_size_bytes - event_video_size_bytes
+
+	remaining_start_times = sorted(set(video_files_by_start_time) - event_window_start_times)
+	random.Random(RANDOM_SEED).shuffle(remaining_start_times)
+
+	for start_time in remaining_start_times:
+		if remaining_budget_bytes <= 0:
+			break
+
+		window_rows = [
+			make_file_manifest_row(file_path, start_time)
+			for file_path in video_files_by_start_time[start_time]
+		]
+		window_size_bytes = sum_file_size_bytes(window_rows)
+		if window_size_bytes > remaining_budget_bytes:
+			continue
+
+		selected_start_times.add(start_time)
+		remaining_budget_bytes -= window_size_bytes
+
+	manifest_rows = [
+		make_file_manifest_row(file_path, start_time)
+		for start_time in sorted(selected_start_times)
+		for file_path in video_files_by_start_time[start_time]
+	]
+
+	write_manifest(VIDEO_MANIFEST_PATH, manifest_rows)
+	return (
+		len(manifest_rows),
+		sum_file_size_bytes(manifest_rows),
+		sum(len(times) for times in event_times_by_station.values()),
+		len(event_manifest_rows),
+		len(manifest_rows) - len(event_manifest_rows),
+	)
+
+
+def main():
+	with open(DATA_RELEASE_CONFIG_PATH, 'r') as f:
+		release_config = yaml.safe_load(f)
+	with open(MAIN_CONFIG_PATH, 'r') as f:
+		main_config = yaml.safe_load(f)
+
+	file_count, total_size_bytes, estimated_compressed_size_bytes = build_audio_manifest(release_config)
+	video_file_count, video_total_size_bytes, video_event_count, event_video_file_count, random_video_file_count = build_video_manifest(
+		release_config,
+		main_config['ecological_metadata']['file_path'],
+		estimated_compressed_size_bytes,
+	)
+	target_size_bytes = release_config['main_data']['target_size_gb'] * 1_000_000_000
+	estimated_main_data_size_bytes = estimated_compressed_size_bytes + video_total_size_bytes
+	remaining_budget_bytes = target_size_bytes - estimated_main_data_size_bytes
+
+	print(f"Audio manifest files: {file_count}")
+	print(f"Total audio size GB: {bytes_to_gb(total_size_bytes):.2f}")
+	print(f"Estimated compressed audio size GB: {bytes_to_gb(estimated_compressed_size_bytes):.2f}")
+	print(f"Wrote {AUDIO_MANIFEST_PATH}")
+	print(f"Camera ecological event times: {video_event_count}")
+	print(f"Event video files: {event_video_file_count}")
+	print(f"Random video files: {random_video_file_count}")
+	print(f"Video manifest files: {video_file_count}")
+	print(f"Total video size GB: {bytes_to_gb(video_total_size_bytes):.2f}")
+	print(f"Wrote {VIDEO_MANIFEST_PATH}")
+	print(f"Target main data size GB: {bytes_to_gb(target_size_bytes):.2f}")
+	print(f"Estimated main data size GB: {bytes_to_gb(estimated_main_data_size_bytes):.2f}")
+	print(f"Remaining main data budget GB: {bytes_to_gb(remaining_budget_bytes):.2f}")
+
+
+if __name__ == "__main__":
+	main()

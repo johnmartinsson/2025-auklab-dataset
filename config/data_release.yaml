@@ -1,0 +1,13 @@
+main_data:
+  target_size_gb: 950
+  audio:
+    start_date: 2025-05-13
+    end_date: 2025-07-16
+  video:
+    start_date: 2025-05-13
+    end_date: 2025-07-16
+complementary_data:
+  target_size_gb: 195
+  audio:
+    start_date: 2025-05-21
+    end_date: 2025-07-16

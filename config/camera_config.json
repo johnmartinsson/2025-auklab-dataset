@@ -1,0 +1,64 @@
+{
+  "cameras": {
+    "BONDEN6": {
+      "station_name": "Bonden 6",
+      "model": "HikVision DS-2CD2347G3-LIS2UY/S(L)(RB)",
+      "notes": "Mounted above ledge",
+      "aliases": ["BOND6"]
+    },
+    "FAR1L": {
+      "station_name": "Farallon 1",
+      "model": "HikVision DS-2CD2347G3-LIS2UY/S(L)(RB)",
+      "notes": "Mounted above ledge",
+      "aliases": []
+    },
+    "FAR1R": {
+      "station_name": "Farallon 1",
+      "model": "HikVision DS-2CD2347G3-LIS2UY/S(L)(RB)",
+      "notes": "Mounted above ledge",
+      "aliases": []
+    },
+    "FAR3": {
+      "station_name": "Farallon 3",
+      "model": "HikVision DS-2CD2347G3-LIS2UY/S(L)(RB)",
+      "notes": "Mounted above ledge",
+      "aliases": []
+    },
+    "FAR6": {
+      "station_name": "Farallon 6",
+      "model": "HikVision DS-2CD2347G3-LIS2UY/S(L)(RB)",
+      "notes": "Mounted above ledge",
+      "aliases": []
+    },
+    "ROST2": {
+      "station_name": "Rost 2",
+      "model": "HikVision DS-2CD2347G3-LIS2UY/S(L)(RB)",
+      "notes": "Mounted above ledge",
+      "aliases": []
+    },
+    "ROST6": {
+      "station_name": "Rost 6",
+      "model": "HikVision DS-2CD2347G3-LIS2UY/S(L)(RB)",
+      "notes": "Mounted above ledge",
+      "aliases": []
+    },
+    "TRI2L": {
+      "station_name": "Triangle 2",
+      "model": "HikVision DS-2CD2347G3-LIS2UY/S(L)(RB)",
+      "notes": "Mounted above ledge",
+      "aliases": ["TRI2"]
+    },
+    "TRI3": {
+      "station_name": "Triangle 3",
+      "model": "HikVision DS-2CD2347G3-LIS2UY/S(L)(RB)",
+      "notes": "Mounted above ledge",
+      "aliases": []
+    },
+    "TRI6": {
+      "station_name": "Triangle 6",
+      "model": "HikVision DS-2CD2347G3-LIS2UY/S(L)(RB)",
+      "notes": "Mounted above ledge",
+      "aliases": []
+    }
+  }
+}

@@ -1,0 +1,7 @@
+__pycache__/
+*.py[cod]
+
+*_manifest.csv
+valid_*_files.txt
+invalid_*_files.txt
+debug_*_file_validity.txt

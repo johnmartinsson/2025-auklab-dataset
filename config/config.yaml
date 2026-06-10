@@ -1,0 +1,19 @@
+audio:
+  audio_root: /media/usb-disk1/Audio
+  n_channels: 8
+  sample_rate: 48000
+  bit_depth: 32
+  prefix_and_size:
+    - [auklab_zoom_f8_pro_2025, 5529600114]
+    - [auklab_2025, 921600208]
+  size_tolerance_bytes: 524288 # 512 KB
+video:
+  video_root: /media/usb-disk2/Video2025
+  codec: hevc
+  fps: 25
+  resolution: [2688, 1520]
+  file_duration_seconds: 600
+  file_duration_tolerance_seconds: 5
+  expected_extension: .mkv
+ecological_metadata:
+  file_path: /home/john/gits/auklab-analysis/audio-season-characteristics/data/AukLab.db

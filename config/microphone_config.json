@@ -1,0 +1,97 @@
+{
+  "microphones": {
+    "1": {
+      "ledge": "BONDEN6",
+      "station_name": "Bonden 6",
+      "channel_index": 0,
+      "x": -0.5609,
+      "y": -1.9993,
+      "z": 3.9419,
+      "model": "DPA 4661",
+      "notes": "Behind camera housing"
+    },
+    "2": {
+      "ledge": "FAR3",
+      "station_name": "Farallon 3",
+      "channel_index": 1,
+      "x": 0.3795,
+      "y": -2.0924,
+      "z": 1.5704,
+      "model": "DPA 4661",
+      "notes": "Behind camera housing"
+    },
+    "3": {
+      "ledge": "TRI6",
+      "station_name": "Triangle 6",
+      "channel_index": 2,
+      "x": 2.3786,
+      "y": -1.9119,
+      "z": 3.9643,
+      "model": "DPA 4661",
+      "notes": "Behind camera housing"
+    },
+    "4": {
+      "ledge": "TRI7C",
+      "station_name": "Triangle 7C",
+      "channel_index": 3,
+      "x": 2.1506,
+      "y": -1.5740,
+      "z": 4.2790,
+      "model": "DPA 4661",
+      "notes": "Inside razorbill nest box lid, pointing downward"
+    },
+    "5": {
+      "ledge": "BOND1",
+      "station_name": "Bonden 1",
+      "channel_index": 4,
+      "x": -0.5396,
+      "y": -2.3030,
+      "z": -0.7365,
+      "model": "DPA 4661",
+      "notes": "Inside protective metallic tube, opening sideways"
+    },
+    "6": {
+      "ledge": "ROST2",
+      "station_name": "Rost 2",
+      "channel_index": 5,
+      "x": -0.6243,
+      "y": -1.5448,
+      "z": 0.3191,
+      "model": "DPA 4661",
+      "notes": "Behind camera housing"
+    },
+    "7": {
+      "ledge": "TRI2",
+      "station_name": "Triangle 2",
+      "channel_index": 6,
+      "x": 2.3532,
+      "y": -1.9256,
+      "z": 0.3108,
+      "model": "DPA 4661",
+      "notes": "Behind camera housing"
+    },
+    "8": {
+      "ledge": "BJORN1",
+      "station_name": "Bjorn 1",
+      "channel_index": 7,
+      "x": 3.3379,
+      "y": -1.8285,
+      "z": -0.3401,
+      "model": "DPA 4661",
+      "notes": "Behind camera housing"
+    }
+  },
+  "recorder": {
+    "model": "Zoom F8n Pro",
+    "sample_rate": 48000,
+    "bit_depth": 32,
+    "format": "float",
+    "spl_max_db": 144
+  },
+  "coordinate_system": {
+    "reference_frame": "local_structural",
+    "units": "meters",
+    "origin": "[TODO: Describe origin]",
+    "uncertainty_meters": 0.1
+  }
+}
