@@ -1,16 +1,20 @@
+import argparse
+import os
 import random
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 import yaml
 
-from src.common import bytes_to_gb, file_contains_event, get_event_times_by_station, load_identifier_station_map, load_line_list, make_file_manifest_row, normalize_start_time, parse_config_datetime, parse_file_location_id, parse_file_start_time, sum_file_size_bytes, write_manifest
+from src.common import bytes_to_gb, file_contains_event, get_event_times_by_station, load_identifier_station_map, load_line_list, make_file_manifest_row, round_to_nearest_minute, parse_config_datetime, parse_file_location_id, parse_file_start_time, sum_file_size_bytes, write_manifest
 from src.data_loading.auklab_db import load_station_events
 
 
 VALID_AUDIO_FILES_PATH = 'valid_audio_files.txt'
 VALID_VIDEO_FILES_PATH = 'valid_video_files.txt'
+VALID_WEATHER_FILES_PATH = 'valid_weather_files.txt'
 AUDIO_MANIFEST_PATH = 'main_data_audio_manifest.csv'
 VIDEO_MANIFEST_PATH = 'main_data_video_manifest.csv'
+WEATHER_MANIFEST_PATH = 'main_data_weather_manifest.csv'
 DATA_RELEASE_CONFIG_PATH = 'config/data_release.yaml'
 MAIN_CONFIG_PATH = 'config/config.yaml'
 CAMERA_CONFIG_PATH = 'config/camera_config.json'
@@ -36,6 +40,19 @@ def get_video_date_range(config):
 	)
 
 
+def get_weather_date_range(config):
+	date_config = config['main_data']['weather']
+	return (
+		parse_config_datetime(date_config['start_date']),
+		parse_config_datetime(date_config['end_date'], is_end=True),
+	)
+
+
+def parse_weather_file_start_time(file_path):
+	date_text = os.path.basename(file_path).split('_', 1)[0]
+	return datetime.strptime(date_text, '%Y%m%d')
+
+
 def build_audio_manifest(config):
 	start_date, end_date = get_audio_date_range(config)
 	manifest_rows = []
@@ -52,6 +69,23 @@ def build_audio_manifest(config):
 	total_size_bytes = sum_file_size_bytes(manifest_rows)
 	estimated_compressed_size_bytes = total_size_bytes * COMPRESSION_RATIO
 	return len(manifest_rows), total_size_bytes, estimated_compressed_size_bytes
+
+
+def build_weather_manifest(config):
+	start_date, end_date = get_weather_date_range(config)
+	manifest_rows = []
+
+	for file_path in load_line_list(VALID_WEATHER_FILES_PATH):
+		start_time = parse_weather_file_start_time(file_path)
+		if start_time < start_date or start_time > end_date:
+			continue
+
+		manifest_rows.append(make_file_manifest_row(file_path, start_time))
+
+	write_manifest(WEATHER_MANIFEST_PATH, manifest_rows)
+
+	total_size_bytes = sum_file_size_bytes(manifest_rows)
+	return len(manifest_rows), total_size_bytes
 
 
 def build_video_manifest(release_config, db_path, estimated_compressed_audio_size_bytes):
@@ -72,17 +106,17 @@ def build_video_manifest(release_config, db_path, estimated_compressed_audio_siz
 		if start_time is None:
 			continue
 
-		normalized_start_time = normalize_start_time(start_time)
-		if normalized_start_time < start_date or normalized_start_time > end_date:
+		rounded_start_time = round_to_nearest_minute(start_time)
+		if rounded_start_time < start_date or rounded_start_time > end_date:
 			continue
 
 		station_name = identifier_station_map.get(parse_file_location_id(file_path))
 		if not station_name:
 			continue
 
-		video_files_by_start_time.setdefault(normalized_start_time, []).append(file_path)
-		if file_contains_event(normalized_start_time, event_times_by_station.get(station_name, []), VIDEO_FILE_DURATION):
-			event_window_start_times.add(normalized_start_time)
+		video_files_by_start_time.setdefault(rounded_start_time, []).append(file_path)
+		if file_contains_event(rounded_start_time, event_times_by_station.get(station_name, []), VIDEO_FILE_DURATION):
+			event_window_start_times.add(rounded_start_time)
 
 	selected_start_times = set(event_window_start_times)
 	event_manifest_rows = [
@@ -128,19 +162,33 @@ def build_video_manifest(release_config, db_path, estimated_compressed_audio_siz
 
 
 def main():
+	parser = argparse.ArgumentParser(description='Build main data audio and video manifests.')
+	parser.add_argument('--start-date')
+	parser.add_argument('--end-date')
+	args = parser.parse_args()
+
 	with open(DATA_RELEASE_CONFIG_PATH, 'r') as f:
 		release_config = yaml.safe_load(f)
 	with open(MAIN_CONFIG_PATH, 'r') as f:
 		main_config = yaml.safe_load(f)
+	if args.start_date:
+		release_config['main_data']['audio']['start_date'] = args.start_date
+		release_config['main_data']['video']['start_date'] = args.start_date
+		release_config['main_data']['weather']['start_date'] = args.start_date
+	if args.end_date:
+		release_config['main_data']['audio']['end_date'] = args.end_date
+		release_config['main_data']['video']['end_date'] = args.end_date
+		release_config['main_data']['weather']['end_date'] = args.end_date
 
 	file_count, total_size_bytes, estimated_compressed_size_bytes = build_audio_manifest(release_config)
+	weather_file_count, weather_total_size_bytes = build_weather_manifest(release_config)
 	video_file_count, video_total_size_bytes, video_event_count, event_video_file_count, random_video_file_count = build_video_manifest(
 		release_config,
 		main_config['ecological_metadata']['file_path'],
 		estimated_compressed_size_bytes,
 	)
 	target_size_bytes = release_config['main_data']['target_size_gb'] * 1_000_000_000
-	estimated_main_data_size_bytes = estimated_compressed_size_bytes + video_total_size_bytes
+	estimated_main_data_size_bytes = estimated_compressed_size_bytes + video_total_size_bytes + weather_total_size_bytes
 	remaining_budget_bytes = target_size_bytes - estimated_main_data_size_bytes
 
 	print(f"Audio manifest files: {file_count}")
@@ -153,6 +201,9 @@ def main():
 	print(f"Video manifest files: {video_file_count}")
 	print(f"Total video size GB: {bytes_to_gb(video_total_size_bytes):.2f}")
 	print(f"Wrote {VIDEO_MANIFEST_PATH}")
+	print(f"Weather manifest files: {weather_file_count}")
+	print(f"Total weather size GB: {bytes_to_gb(weather_total_size_bytes):.2f}")
+	print(f"Wrote {WEATHER_MANIFEST_PATH}")
 	print(f"Target main data size GB: {bytes_to_gb(target_size_bytes):.2f}")
 	print(f"Estimated main data size GB: {bytes_to_gb(estimated_main_data_size_bytes):.2f}")
 	print(f"Remaining main data budget GB: {bytes_to_gb(remaining_budget_bytes):.2f}")

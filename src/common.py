@@ -2,7 +2,7 @@ import csv
 import json
 import os
 import re
-from datetime import date, datetime, time
+from datetime import date, datetime, time, timedelta
 
 
 EVENT_DATE_COLUMNS = [
@@ -110,7 +110,10 @@ def file_contains_event(file_start_time, event_times, file_duration):
 	return any(file_start_time <= event_time < file_end_time for event_time in event_times)
 
 
-def normalize_start_time(start_time):
+def round_to_nearest_minute(start_time):
+	if start_time.second >= 30:
+		start_time += timedelta(minutes=1)
+
 	return start_time.replace(second=0, microsecond=0)
 
 

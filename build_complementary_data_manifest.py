@@ -1,3 +1,4 @@
+import argparse
 from datetime import timedelta
 
 import yaml
@@ -46,10 +47,19 @@ def build_audio_manifest(release_config, db_path):
 
 
 def main():
+	parser = argparse.ArgumentParser(description='Build complementary data audio manifest.')
+	parser.add_argument('--start-date')
+	parser.add_argument('--end-date')
+	args = parser.parse_args()
+
 	with open(DATA_RELEASE_CONFIG_PATH, 'r') as f:
 		release_config = yaml.safe_load(f)
 	with open(MAIN_CONFIG_PATH, 'r') as f:
 		main_config = yaml.safe_load(f)
+	if args.start_date:
+		release_config['complementary_data']['audio']['start_date'] = args.start_date
+	if args.end_date:
+		release_config['complementary_data']['audio']['end_date'] = args.end_date
 
 	file_count, total_size_bytes, event_count = build_audio_manifest(
 		release_config,

@@ -15,5 +15,7 @@ video:
   file_duration_seconds: 600
   file_duration_tolerance_seconds: 5
   expected_extension: .mkv
+weather:
+  weather_root: /home/john/gits/auklab-analysis/audio-season-characteristics/data/weather_station/2025_by1s
 ecological_metadata:
   file_path: /home/john/gits/auklab-analysis/audio-season-characteristics/data/AukLab.db

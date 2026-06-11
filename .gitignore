@@ -5,3 +5,7 @@ __pycache__/
 valid_*_files.txt
 invalid_*_files.txt
 debug_*_file_validity.txt
+*.zip
+main_data/
+complementary_data/
+archives/

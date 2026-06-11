@@ -1,0 +1,227 @@
+import argparse
+import csv
+import hashlib
+import shutil
+from datetime import datetime
+from pathlib import Path
+
+import yaml
+
+from src.data_loading.auklab_db import load_station_events
+
+
+MAIN_AUDIO_MANIFEST = 'main_data_audio_manifest.csv'
+MAIN_VIDEO_MANIFEST = 'main_data_video_manifest.csv'
+MAIN_WEATHER_MANIFEST = 'main_data_weather_manifest.csv'
+COMPLEMENTARY_AUDIO_MANIFEST = 'complementary_data_audio_manifest.csv'
+DATA_RELEASE_CONFIG_PATH = 'config/data_release.yaml'
+MAIN_CONFIG_PATH = 'config/config.yaml'
+CONFIG_DIR = 'config'
+MAIN_AUDIO_COMPRESSION_RATIO = 0.04
+
+SELECTED_FIELDS = [
+	'release_path',
+	'source_file_path',
+	'file_name',
+	'start_time',
+	'original_file_size_bytes',
+	'estimated_release_size_bytes',
+]
+
+
+def read_manifest(path):
+	with open(path, 'r', newline='') as f:
+		return list(csv.DictReader(f))
+
+
+def write_csv(path, rows, fieldnames):
+	with open(path, 'w', newline='') as f:
+		writer = csv.DictWriter(f, fieldnames=fieldnames)
+		writer.writeheader()
+		writer.writerows(rows)
+
+
+def release_file_name(source_file_name, extension):
+	return Path(source_file_name).stem + extension
+
+
+def release_path(modality, start_time, file_name, root_dir='data'):
+	parts = []
+	if root_dir:
+		parts.append(root_dir)
+	parts.extend([modality, start_time.strftime('%Y-%m-%d'), file_name])
+	return Path(*parts)
+
+
+def create_dummy_file(path):
+	path.parent.mkdir(parents=True, exist_ok=True)
+	path.write_bytes(b'')
+
+
+def copy_release_file(source_path, output_path):
+	if not source_path.exists():
+		raise FileNotFoundError(source_path)
+	output_path.parent.mkdir(parents=True, exist_ok=True)
+	shutil.copy2(source_path, output_path)
+
+
+def sha256_file(path):
+	digest = hashlib.sha256()
+	with open(path, 'rb') as f:
+		for chunk in iter(lambda: f.read(1024 * 1024), b''):
+			digest.update(chunk)
+	return digest.hexdigest()
+
+
+def stage_manifest_rows(release_root, rows, modality, extension, size_multiplier, dummy=True, source_path_func=None, root_dir='data'):
+	selected_rows = []
+	for row in rows:
+		start_time = datetime.fromisoformat(row['start_time'])
+		file_name = release_file_name(row['file_name'], extension)
+		rel_path = release_path(modality, start_time, file_name, root_dir=root_dir)
+		output_path = release_root / rel_path
+		if dummy:
+			create_dummy_file(output_path)
+		else:
+			source_path = source_path_func(row) if source_path_func else Path(row['file_path'])
+			copy_release_file(source_path, output_path)
+
+		original_size = int(row['file_size_bytes'])
+		selected_rows.append({
+			'release_path': rel_path.as_posix(),
+			'source_file_path': row['file_path'],
+			'file_name': file_name,
+			'start_time': row['start_time'],
+			'original_file_size_bytes': original_size,
+			'estimated_release_size_bytes': int(original_size * size_multiplier),
+		})
+
+	return selected_rows
+
+
+def copy_config_files(release_root):
+	config_output_dir = release_root / 'metadata' / 'config'
+	config_output_dir.mkdir(parents=True, exist_ok=True)
+	for path in sorted(Path(CONFIG_DIR).iterdir()):
+		if path.is_file():
+			shutil.copy2(path, config_output_dir / path.name)
+
+
+def write_ecological_events(release_root, db_path):
+	events = load_station_events(db_path, year=2025)
+	events.to_csv(release_root / 'metadata' / 'ecological_events.csv', index=False)
+
+
+def write_checksums(release_root):
+	checksum_path = release_root / 'metadata' / 'checksums.csv'
+	rows = []
+	for path in sorted(release_root.rglob('*')):
+		if not path.is_file() or path == checksum_path:
+			continue
+
+		rows.append({
+			'release_path': path.relative_to(release_root).as_posix(),
+			'file_size_bytes': path.stat().st_size,
+			'sha256': sha256_file(path),
+		})
+
+	write_csv(checksum_path, rows, ['release_path', 'file_size_bytes', 'sha256'])
+
+
+def prepare_release_root(output_dir, release_name):
+	release_root = Path(output_dir) / release_name
+	if release_root.exists():
+		shutil.rmtree(release_root)
+	(release_root / 'metadata').mkdir(parents=True, exist_ok=True)
+	return release_root
+
+
+def write_metadata(release_root, selected_audio, selected_video, selected_weather, db_path):
+	write_csv(release_root / 'metadata' / 'selected_audio_files.csv', selected_audio, SELECTED_FIELDS)
+	write_csv(release_root / 'metadata' / 'selected_video_files.csv', selected_video, SELECTED_FIELDS)
+	write_csv(release_root / 'metadata' / 'selected_weather_files.csv', selected_weather, SELECTED_FIELDS)
+	write_ecological_events(release_root, db_path)
+	copy_config_files(release_root)
+	write_checksums(release_root)
+
+
+def compressed_audio_path(compressed_audio_dir, extension, row):
+	return Path(compressed_audio_dir) / release_file_name(row['file_name'], extension)
+
+
+def export_main_data(output_dir, config, main_config, dummy=True, compressed_audio_dir=None):
+	release_root = prepare_release_root(output_dir, 'main_data')
+	audio_extension = config['main_data']['audio']['compression']['extension']
+	selected_audio = stage_manifest_rows(
+		release_root,
+		read_manifest(MAIN_AUDIO_MANIFEST),
+		'audio',
+		audio_extension,
+		MAIN_AUDIO_COMPRESSION_RATIO,
+		dummy=dummy,
+		source_path_func=lambda row: compressed_audio_path(compressed_audio_dir, audio_extension, row),
+	)
+	selected_video = stage_manifest_rows(
+		release_root,
+		read_manifest(MAIN_VIDEO_MANIFEST),
+		'video',
+		'.mkv',
+		1.0,
+		dummy=dummy,
+	)
+	selected_weather = stage_manifest_rows(
+		release_root,
+		read_manifest(MAIN_WEATHER_MANIFEST),
+		'weather',
+		'.db',
+		1.0,
+		dummy=dummy,
+	)
+	write_metadata(release_root, selected_audio, selected_video, selected_weather, main_config['ecological_metadata']['file_path'])
+	return release_root, len(selected_audio), len(selected_video), len(selected_weather)
+
+
+def export_complementary_data(output_dir, main_config, dummy=True):
+	release_root = prepare_release_root(output_dir, 'complementary_data')
+	selected_audio = stage_manifest_rows(
+		release_root,
+		read_manifest(COMPLEMENTARY_AUDIO_MANIFEST),
+		'audio',
+		'.wav',
+		1.0,
+		dummy=dummy,
+	)
+	write_metadata(release_root, selected_audio, [], [], main_config['ecological_metadata']['file_path'])
+	return release_root, len(selected_audio), 0
+
+
+def main():
+	parser = argparse.ArgumentParser(description='Export staged data release directories.')
+	parser.add_argument('output_dir')
+	parser.add_argument('--real', action='store_true', help='Copy real data files instead of creating empty placeholders.')
+	parser.add_argument('--compressed-audio-dir', help='Directory with compressed main_data audio files for --real mode.')
+	args = parser.parse_args()
+	if args.real and not args.compressed_audio_dir:
+		parser.error('--real requires --compressed-audio-dir')
+
+	with open(DATA_RELEASE_CONFIG_PATH, 'r') as f:
+		config = yaml.safe_load(f)
+	with open(MAIN_CONFIG_PATH, 'r') as f:
+		main_config = yaml.safe_load(f)
+
+	dummy = not args.real
+	main_root, main_audio_count, main_video_count, main_weather_count = export_main_data(args.output_dir, config, main_config, dummy, args.compressed_audio_dir)
+	complementary_root, complementary_audio_count, _ = export_complementary_data(args.output_dir, main_config, dummy)
+
+	print(f"Exported {main_root}")
+	print(f"Main data audio files: {main_audio_count}")
+	print(f"Main data video files: {main_video_count}")
+	print(f"Main data weather files: {main_weather_count}")
+	print(f"Exported {complementary_root}")
+	print(f"Complementary data audio files: {complementary_audio_count}")
+	if dummy:
+		print("Dummy data files are empty placeholders")
+
+
+if __name__ == "__main__":
+	main()
