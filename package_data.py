@@ -7,6 +7,7 @@ from zipfile import ZIP_STORED, ZipFile
 RELEASE_NAMES = ['main_data', 'complementary_data']
 SCRIPT_DIR = Path(__file__).resolve().parent
 MAIN_AUDIO_COMPRESSION_RATIO = 0.04
+MAIN_AUDIO_MANIFEST = 'main_data_audio_manifest.csv'
 
 RELEASE_MANIFESTS = {
 	'main_data': [
@@ -36,7 +37,11 @@ def read_manifest_sizes(release_name):
 		manifest_path = SCRIPT_DIR / manifest_name
 		with open(manifest_path, 'r', newline='') as f:
 			for row in csv.DictReader(f):
-				size_bytes = int(int(row['file_size_bytes']) * multiplier)
+				row_multiplier = multiplier
+				if manifest_name == MAIN_AUDIO_MANIFEST and Path(row['file_name']).suffix == extension:
+					row_multiplier = 1.0
+
+				size_bytes = int(int(row['file_size_bytes']) * row_multiplier)
 				estimated_sizes[release_path(row, modality, extension, root_dir)] = size_bytes
 
 	return estimated_sizes

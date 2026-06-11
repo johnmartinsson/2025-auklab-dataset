@@ -8,8 +8,9 @@ from src.common import load_line_list, make_file_manifest_row, parse_config_date
 
 
 VALID_AUDIO_FILES_PATH = 'valid_audio_files.txt'
+VALID_COMPRESSED_AUDIO_FILES_PATH = 'valid_compressed_audio_files.txt'
 DATA_RELEASE_CONFIG_PATH = 'config/data_release.yaml'
-COMPRESSED_AUDIO_MANIFEST_NAME = 'compressed_audio_manifest.csv'
+COMPRESSED_AUDIO_MANIFEST_PATH = 'compressed_audio_manifest.csv'
 
 
 def compressed_file_path(input_file_path, output_dir, extension):
@@ -50,9 +51,12 @@ def compress_valid_audio_files(output_dir, config, start_date=None, end_date=Non
 		compress_audio_file(input_file_path, output_file_path, ffmpeg_args)
 		manifest_rows.append(make_file_manifest_row(output_file_path, start_time))
 
-	manifest_path = os.path.join(output_dir, COMPRESSED_AUDIO_MANIFEST_NAME)
-	write_manifest(manifest_path, manifest_rows)
-	return len(manifest_rows), manifest_path
+	write_manifest(COMPRESSED_AUDIO_MANIFEST_PATH, manifest_rows)
+	with open(VALID_COMPRESSED_AUDIO_FILES_PATH, 'w') as f:
+		for row in manifest_rows:
+			f.write(row['file_path'] + '\n')
+
+	return len(manifest_rows)
 
 
 def main():
@@ -67,9 +71,10 @@ def main():
 
 	start_date = parse_config_datetime(args.start_date) if args.start_date else None
 	end_date = parse_config_datetime(args.end_date, is_end=True) if args.end_date else None
-	file_count, manifest_path = compress_valid_audio_files(args.output_dir, config, start_date, end_date)
+	file_count = compress_valid_audio_files(args.output_dir, config, start_date, end_date)
 	print(f"Compressed audio files: {file_count}")
-	print(f"Wrote {manifest_path}")
+	print(f"Wrote {COMPRESSED_AUDIO_MANIFEST_PATH}")
+	print(f"Wrote {VALID_COMPRESSED_AUDIO_FILES_PATH}")
 
 
 if __name__ == "__main__":

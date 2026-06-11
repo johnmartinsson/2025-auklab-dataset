@@ -10,6 +10,7 @@ from src.data_loading.auklab_db import load_station_events
 
 
 VALID_AUDIO_FILES_PATH = 'valid_audio_files.txt'
+VALID_COMPRESSED_AUDIO_FILES_PATH = 'valid_compressed_audio_files.txt'
 VALID_VIDEO_FILES_PATH = 'valid_video_files.txt'
 VALID_WEATHER_FILES_PATH = 'valid_weather_files.txt'
 AUDIO_MANIFEST_PATH = 'main_data_audio_manifest.csv'
@@ -53,11 +54,12 @@ def parse_weather_file_start_time(file_path):
 	return datetime.strptime(date_text, '%Y%m%d')
 
 
-def build_audio_manifest(config):
+def build_audio_manifest(config, compressed_audio=False):
 	start_date, end_date = get_audio_date_range(config)
+	audio_files_path = VALID_COMPRESSED_AUDIO_FILES_PATH if compressed_audio else VALID_AUDIO_FILES_PATH
 	manifest_rows = []
 
-	for file_path in load_line_list(VALID_AUDIO_FILES_PATH):
+	for file_path in load_line_list(audio_files_path):
 		start_time = parse_file_start_time(file_path)
 		if start_time is None or start_time < start_date or start_time > end_date:
 			continue
@@ -67,7 +69,7 @@ def build_audio_manifest(config):
 	write_manifest(AUDIO_MANIFEST_PATH, manifest_rows)
 
 	total_size_bytes = sum_file_size_bytes(manifest_rows)
-	estimated_compressed_size_bytes = total_size_bytes * COMPRESSION_RATIO
+	estimated_compressed_size_bytes = total_size_bytes if compressed_audio else total_size_bytes * COMPRESSION_RATIO
 	return len(manifest_rows), total_size_bytes, estimated_compressed_size_bytes
 
 
@@ -165,6 +167,7 @@ def main():
 	parser = argparse.ArgumentParser(description='Build main data audio and video manifests.')
 	parser.add_argument('--start-date')
 	parser.add_argument('--end-date')
+	parser.add_argument('--compressed-audio', action='store_true', help='Build the audio manifest from valid_compressed_audio_files.txt.')
 	args = parser.parse_args()
 
 	with open(DATA_RELEASE_CONFIG_PATH, 'r') as f:
@@ -180,7 +183,7 @@ def main():
 		release_config['main_data']['video']['end_date'] = args.end_date
 		release_config['main_data']['weather']['end_date'] = args.end_date
 
-	file_count, total_size_bytes, estimated_compressed_size_bytes = build_audio_manifest(release_config)
+	file_count, total_size_bytes, estimated_compressed_size_bytes = build_audio_manifest(release_config, args.compressed_audio)
 	weather_file_count, weather_total_size_bytes = build_weather_manifest(release_config)
 	video_file_count, video_total_size_bytes, video_event_count, event_video_file_count, random_video_file_count = build_video_manifest(
 		release_config,
@@ -192,6 +195,7 @@ def main():
 	remaining_budget_bytes = target_size_bytes - estimated_main_data_size_bytes
 
 	print(f"Audio manifest files: {file_count}")
+	print(f"Audio manifest source: {'compressed' if args.compressed_audio else 'original'}")
 	print(f"Total audio size GB: {bytes_to_gb(total_size_bytes):.2f}")
 	print(f"Estimated compressed audio size GB: {bytes_to_gb(estimated_compressed_size_bytes):.2f}")
 	print(f"Wrote {AUDIO_MANIFEST_PATH}")

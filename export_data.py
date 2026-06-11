@@ -45,6 +45,10 @@ def release_file_name(source_file_name, extension):
 	return Path(source_file_name).stem + extension
 
 
+def manifest_has_extension(rows, extension):
+	return all(Path(row['file_name']).suffix == extension for row in rows)
+
+
 def release_path(modality, start_time, file_name, root_dir='data'):
 	parts = []
 	if root_dir:
@@ -152,14 +156,20 @@ def compressed_audio_path(compressed_audio_dir, extension, row):
 def export_main_data(output_dir, config, main_config, dummy=True, compressed_audio_dir=None):
 	release_root = prepare_release_root(output_dir, 'main_data')
 	audio_extension = config['main_data']['audio']['compression']['extension']
+	audio_manifest_rows = read_manifest(MAIN_AUDIO_MANIFEST)
+	audio_is_compressed = manifest_has_extension(audio_manifest_rows, audio_extension)
+	audio_size_multiplier = 1.0 if audio_is_compressed else MAIN_AUDIO_COMPRESSION_RATIO
+	if not dummy and not audio_is_compressed and not compressed_audio_dir:
+		raise ValueError('Real export with original audio manifest requires --compressed-audio-dir')
+
 	selected_audio = stage_manifest_rows(
 		release_root,
-		read_manifest(MAIN_AUDIO_MANIFEST),
+		audio_manifest_rows,
 		'audio',
 		audio_extension,
-		MAIN_AUDIO_COMPRESSION_RATIO,
+		audio_size_multiplier,
 		dummy=dummy,
-		source_path_func=lambda row: compressed_audio_path(compressed_audio_dir, audio_extension, row),
+		source_path_func=None if audio_is_compressed else lambda row: compressed_audio_path(compressed_audio_dir, audio_extension, row),
 	)
 	selected_video = stage_manifest_rows(
 		release_root,
@@ -199,10 +209,8 @@ def main():
 	parser = argparse.ArgumentParser(description='Export staged data release directories.')
 	parser.add_argument('output_dir')
 	parser.add_argument('--real', action='store_true', help='Copy real data files instead of creating empty placeholders.')
-	parser.add_argument('--compressed-audio-dir', help='Directory with compressed main_data audio files for --real mode.')
+	parser.add_argument('--compressed-audio-dir', help='Directory with compressed main_data audio files when the audio manifest points to original WAV files.')
 	args = parser.parse_args()
-	if args.real and not args.compressed_audio_dir:
-		parser.error('--real requires --compressed-audio-dir')
 
 	with open(DATA_RELEASE_CONFIG_PATH, 'r') as f:
 		config = yaml.safe_load(f)
