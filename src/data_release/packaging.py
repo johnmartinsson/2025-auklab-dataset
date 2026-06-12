@@ -222,9 +222,70 @@ def write_sha256sums(output_dir, archive_records):
 	(output_dir / 'SHA256SUMS.txt').write_text('\n'.join(lines) + '\n')
 
 
+def write_archive_readme(output_dir, archive_records):
+	release_names = sorted({row['release_name'] for row in archive_records})
+	metadata_archives = [row['archive_name'] for row in archive_records if row['archive_type'] == 'metadata']
+	release_lines = '\n'.join(f"- `{release_name}`" for release_name in release_names)
+	metadata_lines = '\n'.join(f"- `{archive_name}`" for archive_name in metadata_archives)
+	text = f"""
+# AukLab 2025 Data Release Archives
+
+This directory contains zip archives for the AukLab 2025 data release.
+
+The archive files are kept in one flat directory. Each zip file extracts into its own release directory, such as `main_data/` or `complementary_data/`, so the archives do not overwrite each other.
+
+Included releases:
+
+{release_lines}
+
+## Files
+
+- `README.md`: this file.
+- `archives.csv`: archive sizes, SHA-256 checksums, and release membership.
+- `SHA256SUMS.txt`: SHA-256 checksums for all zip archives.
+- `*_metadata.zip`: README files, metadata, and helper scripts for each release.
+- `*_part_*.zip`: data archives.
+
+## Start Here
+
+First extract the metadata archive for the release you want to use:
+
+```bash
+unzip main_data_metadata.zip
+```
+
+or:
+
+```bash
+unzip complementary_data_metadata.zip
+```
+
+Metadata archives in this directory:
+
+{metadata_lines}
+
+Then follow the README inside the extracted release directory.
+
+For example:
+
+```bash
+python main_data/verify_download.py --archives-dir .
+python main_data/extract_main_data.py --archives-dir . --output-dir .
+python main_data/verify_extraction.py
+```
+
+To extract one archive at a time, verify it, and remove each data archive after successful verification:
+
+```bash
+python main_data/extract_main_data.py --archives-dir . --output-dir . --verify-and-remove-in-place
+```
+"""
+	(output_dir / 'README.md').write_text(text.strip() + '\n', encoding='utf-8')
+
+
 def package_releases(staged_root, output_dir, target_size_bytes, release_names=RELEASE_NAMES):
 	output_dir.mkdir(parents=True, exist_ok=True)
-	for output_metadata in [output_dir / 'archives.csv', output_dir / 'SHA256SUMS.txt']:
+	for output_metadata in [output_dir / 'README.md', output_dir / 'archives.csv', output_dir / 'SHA256SUMS.txt']:
 		if output_metadata.exists():
 			output_metadata.unlink()
 
@@ -247,4 +308,5 @@ def package_releases(staged_root, output_dir, target_size_bytes, release_names=R
 
 	write_output_archive_manifest(output_dir, all_archive_records)
 	write_sha256sums(output_dir, all_archive_records)
+	write_archive_readme(output_dir, all_archive_records)
 	return results

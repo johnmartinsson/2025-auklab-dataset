@@ -29,6 +29,7 @@ def main():
 		for archive_record in result['archive_records']:
 			print(output_dir / archive_record['archive_name'])
 
+	print(output_dir / 'README.md')
 	print(output_dir / 'archives.csv')
 	print(output_dir / 'SHA256SUMS.txt')
 
