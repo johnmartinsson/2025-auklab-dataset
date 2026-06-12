@@ -9,6 +9,12 @@ import time
 from pathlib import Path
 
 from check_audio_data_validity import CSV_FIELDS
+from src.common import artifact_path
+
+
+DEFAULT_MANIFEST_PATH = artifact_path('release_manifests.main_data_audio_manifest')
+DEFAULT_OUTPUT_CSV = artifact_path('analysis.audio_data_validity')
+DEFAULT_BATCH_DIR = artifact_path('analysis.audio_data_validity_batches')
 
 
 def read_manifest_rows(manifest_path):
@@ -50,7 +56,7 @@ def make_batch_command(args, batch_rows, batch_csv):
     command = [
         sys.executable,
         'check_audio_data_validity.py',
-        '--manifest-path', args.manifest_path,
+        '--manifest-path', str(args.manifest_path),
         '--output-csv', str(batch_csv),
         '--audio-backend', args.audio_backend,
         '--window-seconds', str(args.window_seconds),
@@ -118,9 +124,9 @@ def merge_batch_csvs(batch_csvs, output_csv):
 
 def main():
     parser = argparse.ArgumentParser(description='Run audio data validity checks in parallel batches.')
-    parser.add_argument('--manifest-path', default='main_data_audio_manifest.csv')
-    parser.add_argument('--output-csv', default='audio_data_validity_parallel.csv')
-    parser.add_argument('--batch-dir', default='audio_data_validity_batches')
+    parser.add_argument('--manifest-path', type=Path, default=DEFAULT_MANIFEST_PATH)
+    parser.add_argument('--output-csv', type=Path, default=DEFAULT_OUTPUT_CSV)
+    parser.add_argument('--batch-dir', type=Path, default=DEFAULT_BATCH_DIR)
     parser.add_argument('--file-count', type=int, default=200)
     parser.add_argument('--process-count', type=int, default=8)
     parser.add_argument('--seed', type=int, default=2025)

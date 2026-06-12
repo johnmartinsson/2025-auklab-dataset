@@ -8,6 +8,13 @@ import sys
 import time
 from pathlib import Path
 
+from src.common import artifact_path
+
+
+DEFAULT_MANIFEST_PATH = artifact_path('release_manifests.main_data_audio_manifest')
+DEFAULT_OUTPUT_PARQUET = artifact_path('analysis.audio_maad_soundscape')
+DEFAULT_BATCH_DIR = artifact_path('analysis.audio_maad_soundscape_batches')
+
 
 def read_manifest_rows(manifest_path):
     with open(manifest_path, 'r', newline='') as f:
@@ -48,7 +55,7 @@ def make_batch_command(args, batch_rows, batch_parquet):
     command = [
         sys.executable,
         'run_audio_maad_analysis.py',
-        '--manifest-path', args.manifest_path,
+        '--manifest-path', str(args.manifest_path),
         '--output-parquet', str(batch_parquet),
         '--audio-backend', args.audio_backend,
         '--window-seconds', str(args.window_seconds),
@@ -99,9 +106,9 @@ def merge_batch_parquets(batch_parquets, output_parquet):
 
 def main():
     parser = argparse.ArgumentParser(description='Run MAAD soundscape-index analysis in parallel batches.')
-    parser.add_argument('--manifest-path', default='main_data_audio_manifest.csv')
-    parser.add_argument('--output-parquet', default='audio_maad_soundscape.parquet')
-    parser.add_argument('--batch-dir', default='audio_maad_soundscape_batches')
+    parser.add_argument('--manifest-path', type=Path, default=DEFAULT_MANIFEST_PATH)
+    parser.add_argument('--output-parquet', type=Path, default=DEFAULT_OUTPUT_PARQUET)
+    parser.add_argument('--batch-dir', type=Path, default=DEFAULT_BATCH_DIR)
     parser.add_argument('--file-count', type=int, default=200)
     parser.add_argument('--process-count', type=int, default=8)
     parser.add_argument('--seed', type=int, default=2025)

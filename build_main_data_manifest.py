@@ -5,17 +5,17 @@ from datetime import datetime, timedelta
 
 import yaml
 
-from src.common import bytes_to_gb, file_contains_event, get_event_times_by_station, load_identifier_station_map, load_line_list, make_file_manifest_row, round_to_nearest_minute, parse_config_datetime, parse_file_location_id, parse_file_start_time, sum_file_size_bytes, write_manifest
+from src.common import artifact_path, bytes_to_gb, file_contains_event, get_event_times_by_station, load_identifier_station_map, load_line_list, make_file_manifest_row, round_to_nearest_minute, parse_config_datetime, parse_file_location_id, parse_file_start_time, sum_file_size_bytes, write_manifest
 from src.data_loading.auklab_db import load_station_events
 
 
-VALID_AUDIO_FILES_PATH = 'valid_audio_files.txt'
-VALID_COMPRESSED_AUDIO_FILES_PATH = 'valid_compressed_audio_files.txt'
-VALID_VIDEO_FILES_PATH = 'valid_video_files.txt'
-VALID_WEATHER_FILES_PATH = 'valid_weather_files.txt'
-AUDIO_MANIFEST_PATH = 'main_data_audio_manifest.csv'
-VIDEO_MANIFEST_PATH = 'main_data_video_manifest.csv'
-WEATHER_MANIFEST_PATH = 'main_data_weather_manifest.csv'
+VALID_AUDIO_FILES_PATH = artifact_path('file_validity.valid_audio_files')
+VALID_COMPRESSED_AUDIO_FILES_PATH = artifact_path('file_validity.valid_compressed_audio_files')
+VALID_VIDEO_FILES_PATH = artifact_path('file_validity.valid_video_files')
+VALID_WEATHER_FILES_PATH = artifact_path('file_validity.valid_weather_files')
+AUDIO_MANIFEST_PATH = artifact_path('release_manifests.main_data_audio_manifest')
+VIDEO_MANIFEST_PATH = artifact_path('release_manifests.main_data_video_manifest')
+WEATHER_MANIFEST_PATH = artifact_path('release_manifests.main_data_weather_manifest')
 DATA_RELEASE_CONFIG_PATH = 'config/data_release.yaml'
 MAIN_CONFIG_PATH = 'config/config.yaml'
 CAMERA_CONFIG_PATH = 'config/camera_config.json'
@@ -167,7 +167,7 @@ def main():
 	parser = argparse.ArgumentParser(description='Build main data audio and video manifests.')
 	parser.add_argument('--start-date')
 	parser.add_argument('--end-date')
-	parser.add_argument('--compressed-audio', action='store_true', help='Build the audio manifest from valid_compressed_audio_files.txt.')
+	parser.add_argument('--compressed-audio', action='store_true', help=f'Build the audio manifest from {VALID_COMPRESSED_AUDIO_FILES_PATH}.')
 	args = parser.parse_args()
 
 	with open(DATA_RELEASE_CONFIG_PATH, 'r') as f:

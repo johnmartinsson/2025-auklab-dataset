@@ -3,10 +3,12 @@ import subprocess
 import sys
 from pathlib import Path
 
+from src.common import artifact_path
+
 
 DEFAULT_COMPRESSED_AUDIO_ROOT = Path('/media/usb-disk1/auklab_2025_audio_visual_dataset/main_data/data/audio')
 SCRIPT_DIR = Path(__file__).resolve().parent
-VALID_COMPRESSED_AUDIO_FILES_PATH = SCRIPT_DIR / 'valid_compressed_audio_files.txt'
+VALID_COMPRESSED_AUDIO_FILES_PATH = artifact_path('file_validity.valid_compressed_audio_files')
 
 
 def run_step(command):
@@ -25,6 +27,7 @@ def refresh_compressed_audio_list(audio_root, output_path, extension, min_file_c
 			f"which is fewer than the expected minimum of {min_file_count}."
 		)
 
+	output_path.parent.mkdir(parents=True, exist_ok=True)
 	with output_path.open('w') as f:
 		for path in paths:
 			f.write(f'{path}\n')

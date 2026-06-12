@@ -7,9 +7,13 @@ import tqdm
 
 import yaml
 
+from src.common import artifact_path
+
 
 DEBUG_MAX_FILE_PASSES = None  # set to None to scan all directories
 DEBUG_SUMMARY_PATH = 'debug_video_file_validity.txt'
+VALID_VIDEO_FILES_PATH = artifact_path('file_validity.valid_video_files')
+INVALID_VIDEO_FILES_PATH = artifact_path('file_validity.invalid_video_files')
 
 
 def parse_frame_rate(frame_rate):
@@ -119,11 +123,13 @@ def check_video_file_validity(file_path, config):
 
 
 def write_results(valid_files, invalid_files):
-	with open('valid_video_files.txt', 'w') as f:
+	VALID_VIDEO_FILES_PATH.parent.mkdir(parents=True, exist_ok=True)
+	with open(VALID_VIDEO_FILES_PATH, 'w') as f:
 		for file_path in valid_files:
 			f.write(file_path + '\n')
 
-	with open('invalid_video_files.txt', 'w') as f:
+	INVALID_VIDEO_FILES_PATH.parent.mkdir(parents=True, exist_ok=True)
+	with open(INVALID_VIDEO_FILES_PATH, 'w') as f:
 		for file_path, reasons in invalid_files:
 			f.write(file_path + ' | ' + '; '.join(reasons) + '\n')
 
@@ -188,7 +194,7 @@ def main():
 
 	print(f"Valid files: {len(valid_files)}")
 	print(f"Invalid files: {len(invalid_files)}")
-	print(f"Wrote valid_video_files.txt, invalid_video_files.txt, and {DEBUG_SUMMARY_PATH}")
+	print(f"Wrote {VALID_VIDEO_FILES_PATH}, {INVALID_VIDEO_FILES_PATH}, and {DEBUG_SUMMARY_PATH}")
 
 
 if __name__ == "__main__":

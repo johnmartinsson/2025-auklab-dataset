@@ -3,20 +3,22 @@ import csv
 from pathlib import Path
 from zipfile import ZIP_STORED, ZipFile
 
+from src.common import artifact_path
+
 
 RELEASE_NAMES = ['main_data', 'complementary_data']
 SCRIPT_DIR = Path(__file__).resolve().parent
 MAIN_AUDIO_COMPRESSION_RATIO = 0.04
-MAIN_AUDIO_MANIFEST = 'main_data_audio_manifest.csv'
+MAIN_AUDIO_MANIFEST = artifact_path('release_manifests.main_data_audio_manifest')
 
 RELEASE_MANIFESTS = {
 	'main_data': [
-		('main_data_audio_manifest.csv', 'audio', '.opus', MAIN_AUDIO_COMPRESSION_RATIO, 'data'),
-		('main_data_video_manifest.csv', 'video', '.mkv', 1.0, 'data'),
-		('main_data_weather_manifest.csv', 'weather', '.db', 1.0, 'data'),
+		(artifact_path('release_manifests.main_data_audio_manifest'), 'audio', '.opus', MAIN_AUDIO_COMPRESSION_RATIO, 'data'),
+		(artifact_path('release_manifests.main_data_video_manifest'), 'video', '.mkv', 1.0, 'data'),
+		(artifact_path('release_manifests.main_data_weather_manifest'), 'weather', '.db', 1.0, 'data'),
 	],
 	'complementary_data': [
-		('complementary_data_audio_manifest.csv', 'audio', '.wav', 1.0, 'data'),
+		(artifact_path('release_manifests.complementary_data_audio_manifest'), 'audio', '.wav', 1.0, 'data'),
 	],
 }
 
@@ -34,7 +36,7 @@ def release_path(row, modality, extension, root_dir):
 def read_manifest_sizes(release_name):
 	estimated_sizes = {}
 	for manifest_name, modality, extension, multiplier, root_dir in RELEASE_MANIFESTS[release_name]:
-		manifest_path = SCRIPT_DIR / manifest_name
+		manifest_path = Path(manifest_name)
 		with open(manifest_path, 'r', newline='') as f:
 			for row in csv.DictReader(f):
 				row_multiplier = multiplier

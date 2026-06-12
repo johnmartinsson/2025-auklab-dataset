@@ -3,6 +3,12 @@ import os
 import soundfile as sf
 import tqdm
 
+from src.common import artifact_path
+
+
+VALID_AUDIO_FILES_PATH = artifact_path('file_validity.valid_audio_files')
+INVALID_AUDIO_FILES_PATH = artifact_path('file_validity.invalid_audio_files')
+
 def expected_subtype(config):
     bit_depth = config['bit_depth']
     if bit_depth == 32:
@@ -62,11 +68,13 @@ def check_audio_file_validity(file_path, config):
 
 
 def write_results(valid_files, invalid_files):
-    with open('valid_audio_files.txt', 'w') as f:
+    VALID_AUDIO_FILES_PATH.parent.mkdir(parents=True, exist_ok=True)
+    with open(VALID_AUDIO_FILES_PATH, 'w') as f:
         for file_path in valid_files:
             f.write(file_path + '\n')
 
-    with open('invalid_audio_files.txt', 'w') as f:
+    INVALID_AUDIO_FILES_PATH.parent.mkdir(parents=True, exist_ok=True)
+    with open(INVALID_AUDIO_FILES_PATH, 'w') as f:
         for file_path, reasons in invalid_files:
             f.write(file_path + ' | ' + '; '.join(reasons) + '\n')
 
@@ -96,7 +104,7 @@ def main():
 
     print(f"Valid files: {len(valid_files)}")
     print(f"Invalid files: {len(invalid_files)}")
-    print("Wrote valid_audio_files.txt and invalid_audio_files.txt")
+    print(f"Wrote {VALID_AUDIO_FILES_PATH} and {INVALID_AUDIO_FILES_PATH}")
 
 
 if __name__ == "__main__":

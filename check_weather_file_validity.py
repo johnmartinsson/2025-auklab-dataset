@@ -5,8 +5,12 @@ import statistics
 
 import yaml
 
+from src.common import artifact_path
+
 
 RECORD_COUNT_TOLERANCE = 200
+VALID_WEATHER_FILES_PATH = artifact_path('file_validity.valid_weather_files')
+INVALID_WEATHER_FILES_PATH = artifact_path('file_validity.invalid_weather_files')
 
 
 def get_weather_file_stats(db_path):
@@ -31,11 +35,13 @@ def get_weather_file_stats(db_path):
 
 
 def write_weather_files(valid_files, invalid_files):
-    with open('valid_weather_files.txt', 'w') as f:
+    VALID_WEATHER_FILES_PATH.parent.mkdir(parents=True, exist_ok=True)
+    with open(VALID_WEATHER_FILES_PATH, 'w') as f:
         for file_path in valid_files:
             f.write(file_path + '\n')
 
-    with open('invalid_weather_files.txt', 'w') as f:
+    INVALID_WEATHER_FILES_PATH.parent.mkdir(parents=True, exist_ok=True)
+    with open(INVALID_WEATHER_FILES_PATH, 'w') as f:
         for file_path, reasons in invalid_files:
             f.write(file_path + ' | ' + '; '.join(reasons) + '\n')
 
@@ -106,7 +112,7 @@ def main():
 
     print(f"Valid weather files: {len(valid_files)}")
     print(f"Invalid weather files: {len(invalid_files)}")
-    print("Wrote valid_weather_files.txt and invalid_weather_files.txt")
+    print(f"Wrote {VALID_WEATHER_FILES_PATH} and {INVALID_WEATHER_FILES_PATH}")
 
 
 if __name__ == "__main__":

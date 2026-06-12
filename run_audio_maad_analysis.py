@@ -3,7 +3,9 @@ import importlib
 import os
 import time
 from datetime import timedelta
+from pathlib import Path
 
+from src.common import artifact_path
 from src.data_analysis.audio import compute_soundscape_indices
 from src.data_loading.audio import AudioLoader
 
@@ -22,6 +24,8 @@ METADATA_COLUMNS = [
     'decode_seconds',
     'analysis_seconds',
 ]
+DEFAULT_MANIFEST_PATH = artifact_path('release_manifests.main_data_audio_manifest')
+DEFAULT_OUTPUT_PARQUET = artifact_path('analysis.audio_maad_soundscape')
 
 
 def select_audio_rows(loader, args):
@@ -103,8 +107,8 @@ def order_columns(dataframe):
 
 def main():
     parser = argparse.ArgumentParser(description='Run MAAD soundscape-index analysis on audio windows.')
-    parser.add_argument('--manifest-path', default='main_data_audio_manifest.csv')
-    parser.add_argument('--output-parquet', default='audio_maad_soundscape.parquet')
+    parser.add_argument('--manifest-path', type=Path, default=DEFAULT_MANIFEST_PATH)
+    parser.add_argument('--output-parquet', type=Path, default=DEFAULT_OUTPUT_PARQUET)
     parser.add_argument('--file-paths', nargs='+', help='Analyze these manifest file paths instead of a random sample.')
     parser.add_argument('--file-count', type=int, default=10)
     parser.add_argument('--seed', type=int, default=2025)
@@ -134,6 +138,7 @@ def main():
     dataframe = pd.DataFrame(output_rows)
     if not dataframe.empty:
         dataframe = order_columns(dataframe)
+    args.output_parquet.parent.mkdir(parents=True, exist_ok=True)
     dataframe.to_parquet(args.output_parquet, index=False)
 
     print(f"Manifest: {args.manifest_path}")

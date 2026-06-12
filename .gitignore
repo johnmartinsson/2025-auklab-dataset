@@ -9,3 +9,5 @@ debug_*_file_validity.txt
 main_data/
 complementary_data/
 archives/
+artefacts
+plots

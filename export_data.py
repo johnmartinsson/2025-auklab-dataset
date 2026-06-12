@@ -7,13 +7,14 @@ from pathlib import Path
 
 import yaml
 
+from src.common import artifact_path
 from src.data_loading.auklab_db import load_station_events
 
 
-MAIN_AUDIO_MANIFEST = 'main_data_audio_manifest.csv'
-MAIN_VIDEO_MANIFEST = 'main_data_video_manifest.csv'
-MAIN_WEATHER_MANIFEST = 'main_data_weather_manifest.csv'
-COMPLEMENTARY_AUDIO_MANIFEST = 'complementary_data_audio_manifest.csv'
+MAIN_AUDIO_MANIFEST = artifact_path('release_manifests.main_data_audio_manifest')
+MAIN_VIDEO_MANIFEST = artifact_path('release_manifests.main_data_video_manifest')
+MAIN_WEATHER_MANIFEST = artifact_path('release_manifests.main_data_weather_manifest')
+COMPLEMENTARY_AUDIO_MANIFEST = artifact_path('release_manifests.complementary_data_audio_manifest')
 DATA_RELEASE_CONFIG_PATH = 'config/data_release.yaml'
 MAIN_CONFIG_PATH = 'config/config.yaml'
 CONFIG_DIR = 'config'

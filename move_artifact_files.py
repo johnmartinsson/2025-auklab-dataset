@@ -75,7 +75,7 @@ def main():
 		target_path.parent.mkdir(parents=True, exist_ok=True)
 		if target_path.exists() and args.overwrite:
 			target_path.unlink()
-		#shutil.move(str(source_path), str(target_path))
+		shutil.move(str(source_path), str(target_path))
 		moved_count += 1
 		print_move(source_path, target_path, 'MOVED')
 

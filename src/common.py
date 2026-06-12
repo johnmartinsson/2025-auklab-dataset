@@ -16,7 +16,8 @@ EVENT_DATE_COLUMNS = [
 	'ChickLossDate',
 ]
 
-DEFAULT_ARTIFACT_PATHS_CONFIG_PATH = Path('config/artifact_paths.yaml')
+REPO_ROOT = Path(__file__).resolve().parent.parent
+DEFAULT_ARTIFACT_PATHS_CONFIG_PATH = REPO_ROOT / 'config/artifact_paths.yaml'
 
 
 def parse_config_datetime(value, is_end=False):
@@ -53,7 +54,7 @@ def load_line_list(path):
 def load_artifact_paths(config_path=DEFAULT_ARTIFACT_PATHS_CONFIG_PATH, repo_root=None):
 	config_path = Path(config_path)
 	if repo_root is None:
-		repo_root = config_path.resolve().parent.parent
+		repo_root = REPO_ROOT
 	else:
 		repo_root = Path(repo_root)
 
@@ -69,6 +70,10 @@ def load_artifact_paths(config_path=DEFAULT_ARTIFACT_PATHS_CONFIG_PATH, repo_roo
 			paths[f'{category_name}.{artifact_name}'] = artifact_path
 
 	return paths
+
+
+def artifact_path(key, config_path=DEFAULT_ARTIFACT_PATHS_CONFIG_PATH, repo_root=None):
+	return load_artifact_paths(config_path, repo_root)[key]
 
 
 def load_station_names(path, top_level_key):
@@ -165,6 +170,7 @@ def bytes_to_gb(size_bytes):
 
 
 def write_manifest(path, manifest_rows):
+	Path(path).parent.mkdir(parents=True, exist_ok=True)
 	with open(path, 'w', newline='') as f:
 		fieldnames = ['file_path', 'file_name', 'start_time', 'file_size_bytes']
 		writer = csv.DictWriter(f, fieldnames=fieldnames)

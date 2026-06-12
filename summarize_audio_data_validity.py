@@ -3,6 +3,8 @@ import csv
 from collections import Counter, defaultdict
 from pathlib import Path
 
+from src.common import artifact_path
+
 
 def parse_int(value, default=0):
     if value in (None, ''):
@@ -245,7 +247,7 @@ def print_threshold_rows(valid_rows, args):
 
 def main():
     parser = argparse.ArgumentParser(description='Summarize audio_data_validity.csv results.')
-    parser.add_argument('csv_path', nargs='?', default='audio_data_validity.csv')
+    parser.add_argument('csv_path', nargs='?', default=artifact_path('analysis.audio_data_validity'))
     parser.add_argument('--sample-rate', type=float, default=48000)
     parser.add_argument('--top-count', type=int, default=10)
     parser.add_argument('--near-silent-seconds', type=float, default=5.0)

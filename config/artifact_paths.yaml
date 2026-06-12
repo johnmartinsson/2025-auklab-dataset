@@ -87,7 +87,15 @@ artifacts:
       path: artefacts/analysis/audio_data_validity.csv
       produced_by: run_audio_data_validity_batches.py
       used_by: summarize_audio_data_validity.py
+    audio_data_validity_batches:
+      path: artefacts/analysis/audio_data_validity_batches
+      produced_by: run_audio_data_validity_batches.py
+      used_by: []
     audio_maad_soundscape:
       path: artefacts/analysis/audio_maad_soundscape.parquet
+      produced_by: run_audio_maad_analysis_batches.py
+      used_by: []
+    audio_maad_soundscape_batches:
+      path: artefacts/analysis/audio_maad_soundscape_batches
       produced_by: run_audio_maad_analysis_batches.py
       used_by: []

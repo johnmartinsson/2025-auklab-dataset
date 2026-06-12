@@ -4,12 +4,12 @@ from pathlib import Path
 
 import pandas as pd
 
-from src.common import load_line_list, round_to_nearest_minute, parse_file_start_time
+from src.common import artifact_path, load_line_list, round_to_nearest_minute, parse_file_start_time
 from src.plotting import plot_season_heatmap
 
 
-VALID_AUDIO_FILES_PATH = Path('valid_audio_files.txt')
-VALID_VIDEO_FILES_PATH = Path('valid_video_files.txt')
+VALID_AUDIO_FILES_PATH = artifact_path('file_validity.valid_audio_files')
+VALID_VIDEO_FILES_PATH = artifact_path('file_validity.valid_video_files')
 DEFAULT_OUTPUT_DIR = Path('plots')
 
 TEN_MINUTE_DURATION = timedelta(minutes=10)

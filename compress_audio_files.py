@@ -4,13 +4,13 @@ import subprocess
 
 import yaml
 
-from src.common import load_line_list, make_file_manifest_row, parse_config_datetime, parse_file_start_time, write_manifest
+from src.common import artifact_path, load_line_list, make_file_manifest_row, parse_config_datetime, parse_file_start_time, write_manifest
 
 
-VALID_AUDIO_FILES_PATH = 'valid_audio_files.txt'
-VALID_COMPRESSED_AUDIO_FILES_PATH = 'valid_compressed_audio_files.txt'
+VALID_AUDIO_FILES_PATH = artifact_path('file_validity.valid_audio_files')
+VALID_COMPRESSED_AUDIO_FILES_PATH = artifact_path('file_validity.valid_compressed_audio_files')
 DATA_RELEASE_CONFIG_PATH = 'config/data_release.yaml'
-COMPRESSED_AUDIO_MANIFEST_PATH = 'compressed_audio_manifest.csv'
+COMPRESSED_AUDIO_MANIFEST_PATH = artifact_path('release_manifests.compressed_audio_manifest')
 
 
 def compressed_file_path(input_file_path, output_dir, extension):
@@ -52,6 +52,7 @@ def compress_valid_audio_files(output_dir, config, start_date=None, end_date=Non
 		manifest_rows.append(make_file_manifest_row(output_file_path, start_time))
 
 	write_manifest(COMPRESSED_AUDIO_MANIFEST_PATH, manifest_rows)
+	os.makedirs(os.path.dirname(VALID_COMPRESSED_AUDIO_FILES_PATH), exist_ok=True)
 	with open(VALID_COMPRESSED_AUDIO_FILES_PATH, 'w') as f:
 		for row in manifest_rows:
 			f.write(row['file_path'] + '\n')

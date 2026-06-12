@@ -2,7 +2,9 @@ import argparse
 import csv
 import os
 import time
+from pathlib import Path
 
+from src.common import artifact_path
 from src.data_analysis.audio import AudioQualityStats
 from src.data_loading.audio import AudioLoader
 
@@ -30,6 +32,8 @@ CSV_FIELDS = [
     'dc_offset_by_channel',
     'float_headroom_by_channel',
 ]
+DEFAULT_MANIFEST_PATH = artifact_path('release_manifests.main_data_audio_manifest')
+DEFAULT_OUTPUT_CSV = artifact_path('analysis.audio_data_validity')
 
 
 def format_values(values):
@@ -124,6 +128,7 @@ def check_audio_files(args):
     failure_count = 0
 
     write_header = output_needs_header(args.output_csv)
+    args.output_csv.parent.mkdir(parents=True, exist_ok=True)
     with open(args.output_csv, 'a', newline='') as f:
         writer = csv.DictWriter(f, fieldnames=CSV_FIELDS)
         if write_header:
@@ -145,8 +150,8 @@ def check_audio_files(args):
 
 def main():
     parser = argparse.ArgumentParser(description='Run a simple audio data validity check on random files.')
-    parser.add_argument('--manifest-path', default='main_data_audio_manifest.csv')
-    parser.add_argument('--output-csv', default='audio_data_validity.csv')
+    parser.add_argument('--manifest-path', type=Path, default=DEFAULT_MANIFEST_PATH)
+    parser.add_argument('--output-csv', type=Path, default=DEFAULT_OUTPUT_CSV)
     parser.add_argument('--file-paths', nargs='+', help='Check these manifest file paths instead of a random sample.')
     parser.add_argument('--audio-backend', choices=['auto', 'soundfile', 'ffmpeg'], default='auto')
     parser.add_argument('--window-seconds', type=float, default=5.0)

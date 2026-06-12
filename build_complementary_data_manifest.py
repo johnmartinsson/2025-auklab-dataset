@@ -3,12 +3,12 @@ from datetime import timedelta
 
 import yaml
 
-from src.common import bytes_to_gb, file_contains_event, flatten_event_times, get_event_times_by_station, load_line_list, load_station_names, make_file_manifest_row, parse_config_datetime, parse_file_start_time, sum_file_size_bytes, write_manifest
+from src.common import artifact_path, bytes_to_gb, file_contains_event, flatten_event_times, get_event_times_by_station, load_line_list, load_station_names, make_file_manifest_row, parse_config_datetime, parse_file_start_time, sum_file_size_bytes, write_manifest
 from src.data_loading.auklab_db import load_station_events
 
 
-VALID_AUDIO_FILES_PATH = 'valid_audio_files.txt'
-AUDIO_MANIFEST_PATH = 'complementary_data_audio_manifest.csv'
+VALID_AUDIO_FILES_PATH = artifact_path('file_validity.valid_audio_files')
+AUDIO_MANIFEST_PATH = artifact_path('release_manifests.complementary_data_audio_manifest')
 DATA_RELEASE_CONFIG_PATH = 'config/data_release.yaml'
 MAIN_CONFIG_PATH = 'config/config.yaml'
 MICROPHONE_CONFIG_PATH = 'config/microphone_config.json'
