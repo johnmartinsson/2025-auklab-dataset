@@ -1,0 +1,166 @@
+import argparse
+import csv
+import math
+import os
+import random
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+from check_audio_data_validity import CSV_FIELDS
+
+
+def read_manifest_rows(manifest_path):
+    with open(manifest_path, 'r', newline='') as f:
+        return list(csv.DictReader(f))
+
+
+def sample_rows(rows, file_count, seed):
+    random_generator = random.Random(seed)
+    return random_generator.sample(rows, min(file_count, len(rows)))
+
+
+def split_batches(rows, process_count):
+    if not rows:
+        return []
+
+    batch_size = math.ceil(len(rows) / process_count)
+    return [rows[index:index + batch_size] for index in range(0, len(rows), batch_size)]
+
+
+def prepare_output_paths(output_csv, batch_dir, overwrite):
+    output_path = Path(output_csv)
+    batch_path = Path(batch_dir)
+
+    if output_path.exists():
+        if not overwrite:
+            raise FileExistsError(f"Output CSV already exists. Use --overwrite to replace it: {output_csv}")
+        output_path.unlink()
+
+    batch_path.mkdir(parents=True, exist_ok=True)
+    if overwrite:
+        for path in list(batch_path.glob('batch_*.csv')) + list(batch_path.glob('batch_*.log')):
+            path.unlink()
+
+    return output_path, batch_path
+
+
+def make_batch_command(args, batch_rows, batch_csv):
+    command = [
+        sys.executable,
+        'check_audio_data_validity.py',
+        '--manifest-path', args.manifest_path,
+        '--output-csv', str(batch_csv),
+        '--audio-backend', args.audio_backend,
+        '--window-seconds', str(args.window_seconds),
+        '--near-silence-threshold', str(args.near_silence_threshold),
+        '--flatness-threshold', str(args.flatness_threshold),
+        '--dc-offset-threshold', str(args.dc_offset_threshold),
+    ]
+
+    command.append('--file-paths')
+    command.extend(row['file_path'] for row in batch_rows)
+
+    return command
+
+
+def run_batches(args, batches, batch_dir):
+    processes = []
+    started_at = time.perf_counter()
+
+    for batch_number, batch_rows in enumerate(batches, start=1):
+        batch_csv = batch_dir / f'batch_{batch_number:03d}.csv'
+        batch_log = batch_dir / f'batch_{batch_number:03d}.log'
+        command = make_batch_command(args, batch_rows, batch_csv)
+        log_file = open(batch_log, 'w')
+        process = subprocess.Popen(command, stdout=log_file, stderr=subprocess.STDOUT)
+        processes.append((batch_number, process, log_file, batch_csv, batch_log, len(batch_rows)))
+        print(f"Started batch {batch_number}/{len(batches)}: {len(batch_rows)} files -> {batch_csv}")
+
+    failed_batches = []
+    for batch_number, process, log_file, batch_csv, batch_log, file_count in processes:
+        return_code = process.wait()
+        log_file.close()
+        if return_code == 0:
+            print(f"Finished batch {batch_number}: {file_count} files")
+        else:
+            failed_batches.append((batch_number, return_code, batch_log))
+            print(f"Failed batch {batch_number}: exit {return_code}; see {batch_log}")
+
+    elapsed_seconds = time.perf_counter() - started_at
+    return failed_batches, elapsed_seconds
+
+
+def merge_batch_csvs(batch_csvs, output_csv):
+    success_count = 0
+    failure_count = 0
+
+    with open(output_csv, 'w', newline='') as output_file:
+        writer = csv.DictWriter(output_file, fieldnames=CSV_FIELDS)
+        writer.writeheader()
+
+        for batch_csv in batch_csvs:
+            with open(batch_csv, 'r', newline='') as input_file:
+                reader = csv.DictReader(input_file)
+                if reader.fieldnames != CSV_FIELDS:
+                    raise ValueError(f"Unexpected columns in batch CSV: {batch_csv}")
+
+                for row in reader:
+                    writer.writerow(row)
+                    if row['status'] == 'ok':
+                        success_count += 1
+                    else:
+                        failure_count += 1
+
+    return success_count, failure_count
+
+
+def main():
+    parser = argparse.ArgumentParser(description='Run audio data validity checks in parallel batches.')
+    parser.add_argument('--manifest-path', default='main_data_audio_manifest.csv')
+    parser.add_argument('--output-csv', default='audio_data_validity_parallel.csv')
+    parser.add_argument('--batch-dir', default='audio_data_validity_batches')
+    parser.add_argument('--file-count', type=int, default=200)
+    parser.add_argument('--process-count', type=int, default=8)
+    parser.add_argument('--seed', type=int, default=2025)
+    parser.add_argument('--audio-backend', choices=['auto', 'soundfile', 'ffmpeg'], default='auto')
+    parser.add_argument('--window-seconds', type=float, default=5.0)
+    parser.add_argument('--near-silence-threshold', type=float, default=1e-4)
+    parser.add_argument('--flatness-threshold', type=float, default=1e-7)
+    parser.add_argument('--dc-offset-threshold', type=float, default=0.01)
+    parser.add_argument('--overwrite', action='store_true')
+    args = parser.parse_args()
+
+    if args.file_count < 1:
+        raise ValueError('--file-count must be at least 1')
+    if args.process_count < 1:
+        raise ValueError('--process-count must be at least 1')
+
+    output_csv, batch_dir = prepare_output_paths(args.output_csv, args.batch_dir, args.overwrite)
+    rows = read_manifest_rows(args.manifest_path)
+    sampled_rows = sample_rows(rows, args.file_count, args.seed)
+    batches = split_batches(sampled_rows, args.process_count)
+    batch_csvs = [batch_dir / f'batch_{batch_number:03d}.csv' for batch_number in range(1, len(batches) + 1)]
+
+    print(f"Manifest: {args.manifest_path}")
+    print(f"Files sampled: {len(sampled_rows)}")
+    print(f"Seed: {args.seed}")
+    print(f"Processes: {len(batches)}")
+    print(f"Audio backend: {args.audio_backend}")
+
+    failed_batches, elapsed_seconds = run_batches(args, batches, batch_dir)
+    if failed_batches:
+        raise SystemExit('One or more batches failed; not merging output CSVs.')
+
+    success_count, failure_count = merge_batch_csvs(batch_csvs, output_csv)
+
+    print(f"Merged output CSV: {output_csv}")
+    print(f"Batch directory: {batch_dir}")
+    print(f"Files checked successfully: {success_count}")
+    print(f"Files failed: {failure_count}")
+    print(f"Elapsed seconds: {elapsed_seconds:.1f}")
+
+
+if __name__ == "__main__":
+    main()

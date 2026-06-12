@@ -3,6 +3,9 @@ import json
 import os
 import re
 from datetime import date, datetime, time, timedelta
+from pathlib import Path
+
+import yaml
 
 
 EVENT_DATE_COLUMNS = [
@@ -12,6 +15,8 @@ EVENT_DATE_COLUMNS = [
 	'EggLossDate',
 	'ChickLossDate',
 ]
+
+DEFAULT_ARTIFACT_PATHS_CONFIG_PATH = Path('config/artifact_paths.yaml')
 
 
 def parse_config_datetime(value, is_end=False):
@@ -43,6 +48,27 @@ def parse_file_start_time(file_path):
 def load_line_list(path):
 	with open(path, 'r') as f:
 		return [line.strip() for line in f if line.strip()]
+
+
+def load_artifact_paths(config_path=DEFAULT_ARTIFACT_PATHS_CONFIG_PATH, repo_root=None):
+	config_path = Path(config_path)
+	if repo_root is None:
+		repo_root = config_path.resolve().parent.parent
+	else:
+		repo_root = Path(repo_root)
+
+	with open(config_path, 'r') as f:
+		config = yaml.safe_load(f)
+
+	paths = {}
+	for category_name, artifacts in config.get('artifacts', {}).items():
+		for artifact_name, artifact_config in artifacts.items():
+			artifact_path = Path(artifact_config['path'])
+			if not artifact_path.is_absolute():
+				artifact_path = repo_root / artifact_path
+			paths[f'{category_name}.{artifact_name}'] = artifact_path
+
+	return paths
 
 
 def load_station_names(path, top_level_key):
