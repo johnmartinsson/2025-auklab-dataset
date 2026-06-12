@@ -1,8 +1,105 @@
+import json
 import pandas as pd
 import numpy as np
 import matplotlib.pyplot as plt
 from matplotlib.lines import Line2D
+from datetime import timedelta
 from pathlib import Path
+
+from src.common import load_line_list, round_to_nearest_minute, parse_file_start_time
+
+
+TEN_MINUTE_DURATION = timedelta(minutes=10)
+FULL_HOUR_DURATION = timedelta(hours=1)
+MAAD_METRIC_COLUMNS = ['NDSI', 'rBA', 'antroPh', 'bioPh']
+
+
+def audio_file_duration(file_path):
+    file_name = Path(file_path).stem
+    if file_name.startswith('auklab_zoom_f8_pro_'):
+        return FULL_HOUR_DURATION
+    return TEN_MINUTE_DURATION
+
+
+def file_duration(file_path, media_type):
+    if media_type == 'audio':
+        return audio_file_duration(file_path)
+    if media_type == 'video':
+        return TEN_MINUTE_DURATION
+    raise ValueError(f'Unknown media type: {media_type}')
+
+
+def count_recorded_minutes_by_hour(manifest_path, media_type):
+    hourly_counts = {}
+    observed_start_times = []
+    observed_end_times = []
+    skipped_files = []
+
+    for file_path in load_line_list(manifest_path):
+        start_time = parse_file_start_time(file_path)
+        if start_time is None:
+            skipped_files.append(file_path)
+            continue
+
+        start_time = round_to_nearest_minute(start_time)
+        duration = file_duration(file_path, media_type)
+        minute_count = int(duration.total_seconds() // 60)
+
+        observed_start_times.append(start_time)
+        observed_end_times.append(start_time + timedelta(minutes=minute_count - 1))
+
+        for minute_offset in range(minute_count):
+            minute_time = start_time + timedelta(minutes=minute_offset)
+            count_key = (minute_time.date(), minute_time.hour)
+            hourly_counts[count_key] = hourly_counts.get(count_key, 0) + 1
+
+    if not observed_start_times:
+        raise ValueError(f'No parseable file start times found in {manifest_path}')
+
+    season_start = pd.Timestamp(min(observed_start_times)).normalize()
+    season_end = pd.Timestamp(max(observed_end_times)).normalize()
+    days = pd.date_range(season_start, season_end, freq='D')
+
+    hourly_counts_df = pd.DataFrame(
+        [
+            {
+                'date': day,
+                'hour': hour,
+                'count': hourly_counts.get((day.date(), hour), 0),
+            }
+            for day in days
+            for hour in range(24)
+        ]
+    )
+
+    return hourly_counts_df, season_start, season_end, skipped_files
+
+
+def load_microphone_ledges(config_path):
+    with open(config_path, 'r') as f:
+        config = json.load(f)
+
+    return {
+        int(channel): microphone['ledge']
+        for channel, microphone in config['microphones'].items()
+    }
+
+
+def load_maad_hourly_averages(parquet_path, metric_columns=MAAD_METRIC_COLUMNS):
+    columns = ['status', 'window_start_time', 'channel'] + list(metric_columns)
+    dataframe = pd.read_parquet(parquet_path, columns=columns)
+    dataframe = dataframe[dataframe['status'] == 'ok'].copy()
+    if dataframe.empty:
+        raise ValueError(f'No MAAD rows found in {parquet_path}')
+
+    dataframe['window_start_time'] = pd.to_datetime(dataframe['window_start_time'])
+    dataframe['date'] = dataframe['window_start_time'].dt.normalize()
+    dataframe['hour'] = dataframe['window_start_time'].dt.hour
+
+    hourly_df = dataframe.groupby(['channel', 'date', 'hour'], as_index=False)[list(metric_columns)].mean()
+
+    return hourly_df, hourly_df['date'].min(), hourly_df['date'].max()
+
 
 def plot_season_heatmap(
     hourly_counts_df: pd.DataFrame,
@@ -127,5 +224,6 @@ def plot_season_heatmap(
 
     # 4. Save and close
     fig.tight_layout()
+    Path(output_path).parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(output_path, dpi=150, bbox_inches="tight")
     plt.close(fig)
