@@ -1,8 +1,13 @@
 import argparse
+import sys
 from datetime import timedelta
 from pathlib import Path
 
 import pandas as pd
+
+REPO_ROOT = next(parent for parent in Path(__file__).resolve().parents if (parent / 'src').is_dir())
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
 
 from src.common import artifact_path, load_line_list, round_to_nearest_minute, parse_file_start_time
 from src.plotting import plot_season_heatmap
@@ -10,7 +15,7 @@ from src.plotting import plot_season_heatmap
 
 VALID_AUDIO_FILES_PATH = artifact_path('file_validity.valid_audio_files')
 VALID_VIDEO_FILES_PATH = artifact_path('file_validity.valid_video_files')
-DEFAULT_OUTPUT_DIR = Path('plots')
+DEFAULT_OUTPUT_DIR = artifact_path('plots.output_dir')
 
 TEN_MINUTE_DURATION = timedelta(minutes=10)
 FULL_HOUR_DURATION = timedelta(hours=1)

@@ -1,12 +1,16 @@
 import argparse
 import shutil
+import sys
 from pathlib import Path
+
+REPO_ROOT = next(parent for parent in Path(__file__).resolve().parents if (parent / 'src').is_dir())
+if str(REPO_ROOT) not in sys.path:
+	sys.path.insert(0, str(REPO_ROOT))
 
 from src.common import DEFAULT_ARTIFACT_PATHS_CONFIG_PATH, load_artifact_paths
 
 
-SCRIPT_DIR = Path(__file__).resolve().parent
-DEFAULT_FILES_TO_MOVE_PATH = SCRIPT_DIR / 'files_to_move.txt'
+DEFAULT_FILES_TO_MOVE_PATH = REPO_ROOT / 'files_to_move.txt'
 
 
 def parse_files_to_move(path):
@@ -33,13 +37,13 @@ def print_move(source_path, target_path, status):
 
 def main():
 	parser = argparse.ArgumentParser(description='Move root-level generated artifacts into configured artifact directories.')
-	parser.add_argument('--config-path', type=Path, default=SCRIPT_DIR / DEFAULT_ARTIFACT_PATHS_CONFIG_PATH)
+	parser.add_argument('--config-path', type=Path, default=DEFAULT_ARTIFACT_PATHS_CONFIG_PATH)
 	parser.add_argument('--files-to-move', type=Path, default=DEFAULT_FILES_TO_MOVE_PATH)
 	parser.add_argument('--execute', action='store_true', help='Actually create directories and move files. Defaults to preview only.')
 	parser.add_argument('--overwrite', action='store_true', help='Allow replacing an existing configured destination when executing.')
 	args = parser.parse_args()
 
-	artifact_paths = load_artifact_paths(args.config_path, repo_root=SCRIPT_DIR)
+	artifact_paths = load_artifact_paths(args.config_path, repo_root=REPO_ROOT)
 	moves = parse_files_to_move(args.files_to_move)
 	dry_run = not args.execute
 
@@ -54,7 +58,7 @@ def main():
 		if artifact_key not in artifact_paths:
 			raise KeyError(f'Unknown artifact key in {args.files_to_move}: {artifact_key}')
 
-		source_path = source_path if source_path.is_absolute() else SCRIPT_DIR / source_path
+		source_path = source_path if source_path.is_absolute() else REPO_ROOT / source_path
 		target_path = artifact_paths[artifact_key]
 
 		if not source_path.exists():

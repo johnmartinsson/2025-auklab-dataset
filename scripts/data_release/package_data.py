@@ -1,13 +1,17 @@
 import argparse
 import csv
+import sys
 from pathlib import Path
 from zipfile import ZIP_STORED, ZipFile
+
+REPO_ROOT = next(parent for parent in Path(__file__).resolve().parents if (parent / 'src').is_dir())
+if str(REPO_ROOT) not in sys.path:
+	sys.path.insert(0, str(REPO_ROOT))
 
 from src.common import artifact_path
 
 
 RELEASE_NAMES = ['main_data', 'complementary_data']
-SCRIPT_DIR = Path(__file__).resolve().parent
 MAIN_AUDIO_COMPRESSION_RATIO = 0.04
 MAIN_AUDIO_MANIFEST = artifact_path('release_manifests.main_data_audio_manifest')
 

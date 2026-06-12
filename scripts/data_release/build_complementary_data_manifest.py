@@ -1,7 +1,13 @@
 import argparse
+import sys
 from datetime import timedelta
+from pathlib import Path
 
 import yaml
+
+REPO_ROOT = next(parent for parent in Path(__file__).resolve().parents if (parent / 'src').is_dir())
+if str(REPO_ROOT) not in sys.path:
+	sys.path.insert(0, str(REPO_ROOT))
 
 from src.common import artifact_path, bytes_to_gb, file_contains_event, flatten_event_times, get_event_times_by_station, load_line_list, load_station_names, make_file_manifest_row, parse_config_datetime, parse_file_start_time, sum_file_size_bytes, write_manifest
 from src.data_loading.auklab_db import load_station_events

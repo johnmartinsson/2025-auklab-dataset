@@ -2,10 +2,15 @@ import argparse
 import csv
 import hashlib
 import shutil
+import sys
 from datetime import datetime
 from pathlib import Path
 
 import yaml
+
+REPO_ROOT = next(parent for parent in Path(__file__).resolve().parents if (parent / 'src').is_dir())
+if str(REPO_ROOT) not in sys.path:
+	sys.path.insert(0, str(REPO_ROOT))
 
 from src.common import artifact_path
 from src.data_loading.auklab_db import load_station_events

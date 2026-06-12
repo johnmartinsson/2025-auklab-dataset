@@ -3,9 +3,15 @@ import json
 import os
 import shutil
 import subprocess
+import sys
+from pathlib import Path
 import tqdm
 
 import yaml
+
+REPO_ROOT = next(parent for parent in Path(__file__).resolve().parents if (parent / 'src').is_dir())
+if str(REPO_ROOT) not in sys.path:
+	sys.path.insert(0, str(REPO_ROOT))
 
 from src.common import artifact_path
 

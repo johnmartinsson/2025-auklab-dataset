@@ -3,17 +3,20 @@ import subprocess
 import sys
 from pathlib import Path
 
+REPO_ROOT = next(parent for parent in Path(__file__).resolve().parents if (parent / 'src').is_dir())
+if str(REPO_ROOT) not in sys.path:
+	sys.path.insert(0, str(REPO_ROOT))
+
 from src.common import artifact_path
 
 
 DEFAULT_COMPRESSED_AUDIO_ROOT = Path('/media/usb-disk1/auklab_2025_audio_visual_dataset/main_data/data/audio')
-SCRIPT_DIR = Path(__file__).resolve().parent
 VALID_COMPRESSED_AUDIO_FILES_PATH = artifact_path('file_validity.valid_compressed_audio_files')
 
 
 def run_step(command):
 	print(f"\n$ {' '.join(str(part) for part in command)}", flush=True)
-	subprocess.run(command, check=True, cwd=SCRIPT_DIR)
+	subprocess.run(command, check=True, cwd=REPO_ROOT)
 
 
 def refresh_compressed_audio_list(audio_root, output_path, extension, min_file_count):
@@ -68,17 +71,17 @@ def main():
 	if args.end_date:
 		date_args.extend(['--end-date', args.end_date])
 
-	run_step([python, 'build_main_data_manifest.py', '--compressed-audio', *date_args])
-	run_step([python, 'build_complementary_data_manifest.py', *date_args])
+	run_step([python, 'scripts/data_release/build_main_data_manifest.py', '--compressed-audio', *date_args])
+	run_step([python, 'scripts/data_release/build_complementary_data_manifest.py', *date_args])
 
-	export_command = [python, 'export_data.py', str(stage_files_output_dir)]
+	export_command = [python, 'scripts/data_release/export_data.py', str(stage_files_output_dir)]
 	if not args.dummy:
 		export_command.append('--real')
 	run_step(export_command)
 
 	package_command = [
 		python,
-		'package_data.py',
+		'scripts/data_release/package_data.py',
 		str(stage_files_output_dir),
 		'--archive-size-gb',
 		str(args.archive_size_gb),

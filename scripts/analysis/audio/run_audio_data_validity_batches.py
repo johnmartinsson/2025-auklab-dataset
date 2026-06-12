@@ -8,6 +8,10 @@ import sys
 import time
 from pathlib import Path
 
+REPO_ROOT = next(parent for parent in Path(__file__).resolve().parents if (parent / 'src').is_dir())
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))
+
 from check_audio_data_validity import CSV_FIELDS
 from src.common import artifact_path
 
@@ -55,7 +59,7 @@ def prepare_output_paths(output_csv, batch_dir, overwrite):
 def make_batch_command(args, batch_rows, batch_csv):
     command = [
         sys.executable,
-        'check_audio_data_validity.py',
+        str(Path(__file__).resolve().parent / 'check_audio_data_validity.py'),
         '--manifest-path', str(args.manifest_path),
         '--output-csv', str(batch_csv),
         '--audio-backend', args.audio_backend,
@@ -80,7 +84,7 @@ def run_batches(args, batches, batch_dir):
         batch_log = batch_dir / f'batch_{batch_number:03d}.log'
         command = make_batch_command(args, batch_rows, batch_csv)
         log_file = open(batch_log, 'w')
-        process = subprocess.Popen(command, stdout=log_file, stderr=subprocess.STDOUT)
+        process = subprocess.Popen(command, stdout=log_file, stderr=subprocess.STDOUT, cwd=REPO_ROOT)
         processes.append((batch_number, process, log_file, batch_csv, batch_log, len(batch_rows)))
         print(f"Started batch {batch_number}/{len(batches)}: {len(batch_rows)} files -> {batch_csv}")
 
