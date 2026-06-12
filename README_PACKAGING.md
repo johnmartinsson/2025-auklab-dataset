@@ -80,6 +80,11 @@ The export step creates:
 - `main_data/`
 - `complementary_data/`
 - per-release `metadata/` directories
+- release-root `README.md` files
+- release-root extraction scripts
+- `metadata/files.csv`
+- `metadata/provenance.yaml`
+- `metadata/validation_summary.csv`
 - selected-file CSVs
 - copied config files
 - ecological events CSV
@@ -103,7 +108,34 @@ python scripts/data_release/build_final_release.py \
   --real
 ```
 
-The packaging contract is still being finalized. The next intended step is to make metadata a separate first archive and add an extraction script that verifies archive and file checksums.
+The archive output directory contains:
+
+- `README.md`: first-step extraction instructions for users.
+- `archives.csv`: archive sizes, SHA-256 checksums, and release membership.
+- `SHA256SUMS.txt`: SHA-256 checksums for all zip archives.
+- `main_data_metadata.zip` and `complementary_data_metadata.zip`: release READMEs, metadata, and extraction scripts.
+- `main_data_part_*.zip` and `complementary_data_part_*.zip`: data files only.
+
+Users should extract the metadata archive first, then run the release extraction script. The extraction script verifies each data archive before extraction and verifies the files from that archive after extraction:
+
+```bash
+unzip main_data_metadata.zip
+python main_data/extract_main_data.py --archives-dir . --output-dir .
+```
+
+To verify downloaded data archives without extracting them:
+
+```bash
+python main_data/extract_main_data.py --archives-dir . --verify-only
+```
+
+To extract one archive at a time and remove each archive only after its extracted files verify correctly:
+
+```bash
+python main_data/extract_main_data.py --archives-dir . --output-dir . --verify-and-remove-in-place
+```
+
+Add `--keep-going` to continue after failed archive or extraction checks and print the failed archive names at the end.
 
 ## Final Checks Before Upload
 

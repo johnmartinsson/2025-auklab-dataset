@@ -156,9 +156,7 @@ Intended host: {info['intended_host']}.
 
 - `data/`: released data files.
 - `metadata/`: file manifests, checksums, provenance, validation summary, ecological events, and copied configuration files.
-- `verify_download.py`: verifies downloaded zip archives using archive sizes and SHA-256 checksums.
-- `verify_extraction.py`: verifies extracted data files using `metadata/files.csv`.
-- `{extract_script}`: extracts data archives.
+- `{extract_script}`: verifies and extracts data archives.
 
 ## Related Data
 
@@ -176,17 +174,24 @@ First extract the metadata archive:
 unzip {release_name}_metadata.zip
 ```
 
-Then verify the downloaded archives:
-
-```bash
-python {release_name}/verify_download.py --archives-dir .
-```
-
-To extract normally and verify afterwards:
+Then verify and extract the data archives:
 
 ```bash
 python {release_name}/{extract_script} --archives-dir . --output-dir .
-python {release_name}/verify_extraction.py
+```
+
+The script verifies each data archive before extraction and verifies the files from that archive after extraction. It exits on the first failure by default.
+
+To verify downloaded data archives without extracting them:
+
+```bash
+python {release_name}/{extract_script} --archives-dir . --verify-only
+```
+
+To continue after failed archives and list failures at the end:
+
+```bash
+python {release_name}/{extract_script} --archives-dir . --output-dir . --keep-going
 ```
 
 To extract one archive at a time, verify its files, and remove each archive after successful verification:

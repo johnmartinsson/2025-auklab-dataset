@@ -243,7 +243,7 @@ Included releases:
 - `README.md`: this file.
 - `archives.csv`: archive sizes, SHA-256 checksums, and release membership.
 - `SHA256SUMS.txt`: SHA-256 checksums for all zip archives.
-- `*_metadata.zip`: README files, metadata, and helper scripts for each release.
+- `*_metadata.zip`: README files, metadata, and the extraction helper script for each release.
 - `*_part_*.zip`: data archives.
 
 ## Start Here
@@ -264,14 +264,18 @@ Metadata archives in this directory:
 
 {metadata_lines}
 
-Then follow the README inside the extracted release directory.
+Then follow the README inside the extracted release directory. The extraction script verifies each data archive before extraction and verifies the files from that archive after extraction.
 
 For example:
 
 ```bash
-python main_data/verify_download.py --archives-dir .
 python main_data/extract_main_data.py --archives-dir . --output-dir .
-python main_data/verify_extraction.py
+```
+
+To verify downloaded data archives without extracting them:
+
+```bash
+python main_data/extract_main_data.py --archives-dir . --verify-only
 ```
 
 To extract one archive at a time, verify it, and remove each data archive after successful verification:
