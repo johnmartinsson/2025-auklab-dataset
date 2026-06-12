@@ -1,0 +1,16 @@
+cff-version: 1.2.0
+message: "Please cite the final SND and Zenodo records. This file is a placeholder until publication metadata and DOIs are final."
+title: "AukLab 2025 Data Release Support Repository"
+type: software
+authors:
+  - name: "AukLab data release team"
+repository-code: "https://github.com/REPLACE-WITH-OWNER/auklab-2025-data-release"
+date-released: "2026-06-12"
+version: "0.1.0-placeholder"
+preferred-citation:
+  type: dataset
+  title: "AukLab 2025 audio, video, weather, and complementary audio data"
+  authors:
+    - name: "AukLab data release team"
+  year: 2026
+  notes: "Placeholder. Replace with final SND and Zenodo citation metadata and DOI identifiers before publication."
