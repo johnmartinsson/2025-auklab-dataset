@@ -31,6 +31,44 @@ def sample_rows(rows, file_count, seed):
     return random_generator.sample(rows, min(file_count, len(rows)))
 
 
+def read_output_rows(output_csv):
+    output_path = Path(output_csv)
+    if not output_path.exists() or output_path.stat().st_size == 0:
+        return []
+
+    with open(output_path, 'r', newline='') as f:
+        reader = csv.DictReader(f)
+        if reader.fieldnames != CSV_FIELDS:
+            raise ValueError(f"Existing output CSV has different columns: {output_csv}")
+        return list(reader)
+
+
+def analyzed_file_paths(rows):
+    return {
+        os.path.abspath(row['file_path'])
+        for row in rows
+        if row.get('file_path')
+    }
+
+
+def remaining_rows(rows, existing_rows):
+    analyzed_paths = analyzed_file_paths(existing_rows)
+    return [row for row in rows if os.path.abspath(row['file_path']) not in analyzed_paths]
+
+
+def count_statuses(rows):
+    success_count = 0
+    failure_count = 0
+
+    for row in rows:
+        if row.get('status') == 'ok':
+            success_count += 1
+        else:
+            failure_count += 1
+
+    return success_count, failure_count
+
+
 def split_batches(rows, process_count):
     if not rows:
         return []
@@ -39,19 +77,19 @@ def split_batches(rows, process_count):
     return [rows[index:index + batch_size] for index in range(0, len(rows), batch_size)]
 
 
-def prepare_output_paths(output_csv, batch_dir, overwrite):
+def prepare_output_paths(output_csv, batch_dir, overwrite, resume):
     output_path = Path(output_csv)
     batch_path = Path(batch_dir)
 
     if output_path.exists():
-        if not overwrite:
+        if overwrite:
+            output_path.unlink()
+        elif not resume:
             raise FileExistsError(f"Output CSV already exists. Use --overwrite to replace it: {output_csv}")
-        output_path.unlink()
 
     batch_path.mkdir(parents=True, exist_ok=True)
-    if overwrite:
-        for path in list(batch_path.glob('batch_*.csv')) + list(batch_path.glob('batch_*.log')):
-            path.unlink()
+    for path in list(batch_path.glob('batch_*.csv')) + list(batch_path.glob('batch_*.log')):
+        path.unlink()
 
     return output_path, batch_path
 
@@ -102,13 +140,14 @@ def run_batches(args, batches, batch_dir):
     return failed_batches, elapsed_seconds
 
 
-def merge_batch_csvs(batch_csvs, output_csv):
-    success_count = 0
-    failure_count = 0
+def merge_batch_csvs(batch_csvs, output_csv, existing_rows=None):
+    existing_rows = existing_rows or []
+    success_count, failure_count = count_statuses(existing_rows)
 
     with open(output_csv, 'w', newline='') as output_file:
         writer = csv.DictWriter(output_file, fieldnames=CSV_FIELDS)
         writer.writeheader()
+        writer.writerows(existing_rows)
 
         for batch_csv in batch_csvs:
             with open(batch_csv, 'r', newline='') as input_file:
@@ -134,6 +173,17 @@ def main():
     parser.add_argument('--file-count', type=int, default=200)
     parser.add_argument('--process-count', type=int, default=8)
     parser.add_argument('--seed', type=int, default=2025)
+    parser.add_argument(
+        '--all',
+        dest='process_all',
+        action='store_true',
+        help='Check every row in the manifest instead of a random sample.',
+    )
+    parser.add_argument(
+        '--resume',
+        action='store_true',
+        help='Skip file paths already present in the output CSV and preserve existing rows when merging.',
+    )
     parser.add_argument('--audio-backend', choices=['auto', 'soundfile', 'ffmpeg'], default='auto')
     parser.add_argument('--window-seconds', type=float, default=5.0)
     parser.add_argument('--near-silence-threshold', type=float, default=1e-4)
@@ -142,28 +192,56 @@ def main():
     parser.add_argument('--overwrite', action='store_true')
     args = parser.parse_args()
 
-    if args.file_count < 1:
+    if args.overwrite and args.resume:
+        raise ValueError('--overwrite and --resume cannot be used together')
+    if not args.process_all and args.file_count < 1:
         raise ValueError('--file-count must be at least 1')
     if args.process_count < 1:
         raise ValueError('--process-count must be at least 1')
 
-    output_csv, batch_dir = prepare_output_paths(args.output_csv, args.batch_dir, args.overwrite)
+    existing_rows = read_output_rows(args.output_csv) if args.resume else []
+    output_csv, batch_dir = prepare_output_paths(
+        args.output_csv,
+        args.batch_dir,
+        args.overwrite,
+        args.resume,
+    )
     rows = read_manifest_rows(args.manifest_path)
-    sampled_rows = sample_rows(rows, args.file_count, args.seed)
-    batches = split_batches(sampled_rows, args.process_count)
-    batch_csvs = [batch_dir / f'batch_{batch_number:03d}.csv' for batch_number in range(1, len(batches) + 1)]
+    selected_rows = rows if args.process_all else sample_rows(rows, args.file_count, args.seed)
+    rows_to_check = remaining_rows(selected_rows, existing_rows) if args.resume else selected_rows
+    batches = split_batches(rows_to_check, args.process_count)
+    batch_csvs = [
+        batch_dir / f'batch_{batch_number:03d}.csv'
+        for batch_number in range(1, len(batches) + 1)
+    ]
 
     print(f"Manifest: {args.manifest_path}")
-    print(f"Files sampled: {len(sampled_rows)}")
-    print(f"Seed: {args.seed}")
+    print(f"Files selected: {len(selected_rows)}")
+    if args.process_all:
+        print("Selection: all manifest rows")
+    else:
+        print(f"Selection: random sample, seed {args.seed}")
+    if args.resume:
+        print(f"Existing output rows: {len(existing_rows)}")
+        print(f"Already analyzed file paths: {len(analyzed_file_paths(existing_rows))}")
+        print(f"Files remaining: {len(rows_to_check)}")
     print(f"Processes: {len(batches)}")
     print(f"Audio backend: {args.audio_backend}")
+
+    if not rows_to_check:
+        success_count, failure_count = merge_batch_csvs([], output_csv, existing_rows=existing_rows)
+        print('No files remaining to check.')
+        print(f"Merged output CSV: {output_csv}")
+        print(f"Batch directory: {batch_dir}")
+        print(f"Files checked successfully: {success_count}")
+        print(f"Files failed: {failure_count}")
+        return
 
     failed_batches, elapsed_seconds = run_batches(args, batches, batch_dir)
     if failed_batches:
         raise SystemExit('One or more batches failed; not merging output CSVs.')
 
-    success_count, failure_count = merge_batch_csvs(batch_csvs, output_csv)
+    success_count, failure_count = merge_batch_csvs(batch_csvs, output_csv, existing_rows=existing_rows)
 
     print(f"Merged output CSV: {output_csv}")
     print(f"Batch directory: {batch_dir}")
