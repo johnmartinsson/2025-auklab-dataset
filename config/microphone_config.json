@@ -91,7 +91,7 @@
   "coordinate_system": {
     "reference_frame": "local_structural",
     "units": "meters",
-    "origin": "[TODO: Describe origin]",
+    "origin": "AukLab 3D model",
     "uncertainty_meters": 0.1
   }
 }
