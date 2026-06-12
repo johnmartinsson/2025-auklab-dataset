@@ -7,6 +7,7 @@ from pathlib import Path
 import yaml
 
 from src.common import REPO_ROOT, artifact_path
+from src.data_release.release_scripts import normalized_script_text, release_script_files
 
 
 MAIN_AUDIO_MANIFEST = artifact_path('release_manifests.main_data_audio_manifest')
@@ -141,6 +142,7 @@ def release_formats(config, release_name):
 
 def write_release_readme(release_root, release_name):
 	info = RELEASE_INFO[release_name]
+	extract_script = f'extract_{release_name}.py'
 	text = f"""
 # {info['title']}
 
@@ -154,6 +156,9 @@ Intended host: {info['intended_host']}.
 
 - `data/`: released data files.
 - `metadata/`: file manifests, checksums, provenance, validation summary, ecological events, and copied configuration files.
+- `verify_download.py`: verifies downloaded zip archives using archive sizes and SHA-256 checksums.
+- `verify_extraction.py`: verifies extracted data files using `metadata/files.csv`.
+- `{extract_script}`: extracts data archives.
 
 ## Related Data
 
@@ -163,9 +168,41 @@ Intended host: {info['intended_host']}.
 
 Use `metadata/files.csv` for the data-file inventory and `metadata/checksums.csv` for checksums of all files in this release directory.
 
+## Extract And Verify
+
+First extract the metadata archive:
+
+```bash
+unzip {release_name}_metadata.zip
+```
+
+Then verify the downloaded archives:
+
+```bash
+python {release_name}/verify_download.py --archives-dir .
+```
+
+To extract normally and verify afterwards:
+
+```bash
+python {release_name}/{extract_script} --archives-dir . --output-dir .
+python {release_name}/verify_extraction.py
+```
+
+To extract one archive at a time, verify its files, and remove each archive after successful verification:
+
+```bash
+python {release_name}/{extract_script} --archives-dir . --output-dir . --verify-and-remove-in-place
+```
+
 DOI, license, citation, and contact details are placeholders until final publication.
 """
 	write_text(release_root / 'README.md', text)
+
+
+def write_release_scripts(release_root, release_name):
+	for file_name, text in release_script_files(release_name).items():
+		write_text(release_root / file_name, normalized_script_text(text))
 
 
 def write_metadata_readme(release_root):
@@ -176,6 +213,7 @@ This directory contains metadata for the release directory one level above.
 
 - `README.md`: this file.
 - `files.csv`: release-relative data-file inventory with file sizes and SHA-256 checksums.
+- `archives.csv`: release-relative list of data archives produced for this release.
 - `checksums.csv`: release-relative checksums for all files in the release directory.
 - `provenance.yaml`: short summary of how the release directory was generated.
 - `validation_summary.csv`: compact summary of validation checks and counts.
@@ -348,6 +386,7 @@ def write_validation_summary(release_root, release_name, selected_audio, selecte
 
 def write_release_documentation(release_root, release_name, selected_audio, selected_video, selected_weather, config, dummy):
 	write_release_readme(release_root, release_name)
+	write_release_scripts(release_root, release_name)
 	write_metadata_readme(release_root)
 	files_rows = write_files_manifest(
 		release_root,
