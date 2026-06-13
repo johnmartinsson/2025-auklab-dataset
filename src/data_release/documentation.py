@@ -1,6 +1,7 @@
 import csv
 import hashlib
 import subprocess
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -41,6 +42,14 @@ RELEASE_INFO = {
 
 FILES_FIELDS = ['release_path', 'media_type', 'file_name', 'start_time', 'file_size_bytes', 'sha256', 'archive_name']
 VALIDATION_FIELDS = ['release_name', 'check_name', 'scope', 'status', 'details']
+
+
+def should_report_progress(index, total):
+	if total <= 20:
+		return True
+	if index == 1 or index == total:
+		return True
+	return index % 100 == 0
 
 
 def write_csv(path, rows, fieldnames):
@@ -235,8 +244,13 @@ Paths in `files.csv` and `checksums.csv` are relative to the release root.
 
 def write_files_manifest(release_root, selected_media):
 	rows = []
+	total = sum(len(selected_rows) for _, selected_rows in selected_media)
+	processed = 0
+	print(f"{release_root.name}: writing files.csv for {total} data files", flush=True)
+	started_at = time.perf_counter()
 	for media_type, selected_rows in selected_media:
 		for row in selected_rows:
+			processed += 1
 			path = release_root / row['release_path']
 			rows.append({
 				'release_path': row['release_path'],
@@ -247,6 +261,9 @@ def write_files_manifest(release_root, selected_media):
 				'sha256': sha256_file(path),
 				'archive_name': '',
 			})
+			if should_report_progress(processed, total):
+				elapsed_seconds = time.perf_counter() - started_at
+				print(f"{release_root.name}: files.csv hashed {processed}/{total} data files in {elapsed_seconds / 60:.1f} minutes", flush=True)
 
 	write_csv(release_root / 'metadata' / 'files.csv', rows, FILES_FIELDS)
 	return rows

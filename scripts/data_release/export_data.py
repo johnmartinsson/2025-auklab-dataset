@@ -2,6 +2,7 @@ import argparse
 import csv
 import shutil
 import sys
+import time
 from datetime import datetime
 from pathlib import Path
 
@@ -33,6 +34,14 @@ SELECTED_FIELDS = [
 	'original_file_size_bytes',
 	'estimated_release_size_bytes',
 ]
+
+
+def should_report_progress(index, total):
+	if total <= 20:
+		return True
+	if index == 1 or index == total:
+		return True
+	return index % 100 == 0
 
 
 def read_manifest(path):
@@ -68,9 +77,13 @@ def copy_release_file(source_path, output_path):
 	shutil.copy2(source_path, output_path)
 
 
-def stage_manifest_rows(release_root, rows, modality, extension, size_multiplier, dummy=True, source_path_func=None, root_dir='data'):
+def stage_manifest_rows(release_root, rows, modality, extension, size_multiplier, dummy=True, source_path_func=None, root_dir='data', progress_label=None):
 	selected_rows = []
-	for row in rows:
+	total = len(rows)
+	if progress_label:
+		print(f"{progress_label}: staging {total} files", flush=True)
+	started_at = time.perf_counter()
+	for index, row in enumerate(rows, start=1):
 		start_time = datetime.fromisoformat(row['start_time'])
 		file_name = release_file_name(row['file_name'], extension)
 		rel_path = release_path(modality, start_time, file_name, root_dir=root_dir)
@@ -90,6 +103,9 @@ def stage_manifest_rows(release_root, rows, modality, extension, size_multiplier
 			'original_file_size_bytes': original_size,
 			'estimated_release_size_bytes': int(original_size * size_multiplier),
 		})
+		if progress_label and should_report_progress(index, total):
+			elapsed_seconds = time.perf_counter() - started_at
+			print(f"{progress_label}: staged {index}/{total} files in {elapsed_seconds / 60:.1f} minutes", flush=True)
 
 	return selected_rows
 
@@ -109,16 +125,25 @@ def write_ecological_events(release_root, db_path):
 
 def write_checksums(release_root):
 	checksum_path = release_root / 'metadata' / 'checksums.csv'
+	paths = [
+		path
+		for path in sorted(release_root.rglob('*'))
+		if path.is_file() and path != checksum_path
+	]
 	rows = []
-	for path in sorted(release_root.rglob('*')):
-		if not path.is_file() or path == checksum_path:
-			continue
+	total = len(paths)
+	print(f"{release_root.name}: writing checksums for {total} files", flush=True)
+	started_at = time.perf_counter()
+	for index, path in enumerate(paths, start=1):
 
 		rows.append({
 			'release_path': path.relative_to(release_root).as_posix(),
 			'file_size_bytes': path.stat().st_size,
 			'sha256': sha256_file(path),
 		})
+		if should_report_progress(index, total):
+			elapsed_seconds = time.perf_counter() - started_at
+			print(f"{release_root.name}: checksummed {index}/{total} files in {elapsed_seconds / 60:.1f} minutes", flush=True)
 
 	write_csv(checksum_path, rows, ['release_path', 'file_size_bytes', 'sha256'])
 
@@ -170,6 +195,7 @@ def export_main_data(output_dir, config, main_config, dummy=True, compressed_aud
 		audio_size_multiplier,
 		dummy=dummy,
 		source_path_func=None if audio_is_compressed else lambda row: compressed_audio_path(compressed_audio_dir, audio_extension, row),
+		progress_label='main_data audio',
 	)
 	selected_video = stage_manifest_rows(
 		release_root,
@@ -178,6 +204,7 @@ def export_main_data(output_dir, config, main_config, dummy=True, compressed_aud
 		'.mkv',
 		1.0,
 		dummy=dummy,
+		progress_label='main_data video',
 	)
 	selected_weather = stage_manifest_rows(
 		release_root,
@@ -186,6 +213,7 @@ def export_main_data(output_dir, config, main_config, dummy=True, compressed_aud
 		'.db',
 		1.0,
 		dummy=dummy,
+		progress_label='main_data weather',
 	)
 	write_metadata(
 		release_root,
@@ -209,6 +237,7 @@ def export_complementary_data(output_dir, config, main_config, dummy=True):
 		'.wav',
 		1.0,
 		dummy=dummy,
+		progress_label='complementary_data audio',
 	)
 	write_metadata(
 		release_root,

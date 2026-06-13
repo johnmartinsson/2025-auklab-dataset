@@ -1,4 +1,5 @@
 import csv
+import time
 from pathlib import Path
 from zipfile import ZIP_STORED, ZipFile
 
@@ -31,6 +32,14 @@ RELEASE_MANIFESTS = {
 		(artifact_path('release_manifests.complementary_data_audio_manifest'), 'audio', '.wav', 1.0, 'data'),
 	],
 }
+
+
+def should_report_progress(index, total):
+	if total <= 20:
+		return True
+	if index == 1 or index == total:
+		return True
+	return index % 100 == 0
 
 
 def release_path(row, modality, extension, root_dir):
@@ -105,21 +114,33 @@ def split_into_chunks(files, release_root, estimated_sizes, target_size_bytes):
 
 
 def write_archive(archive_path, release_name, release_root, files):
+	total = len(files)
+	print(f"{archive_path.name}: writing {total} files", flush=True)
+	started_at = time.perf_counter()
 	with ZipFile(archive_path, 'w', compression=ZIP_STORED, allowZip64=True) as archive:
-		for path in files:
+		for index, path in enumerate(files, start=1):
 			rel_path = path.relative_to(release_root).as_posix()
 			archive.write(path, f"{release_name}/{rel_path}")
+			if should_report_progress(index, total):
+				elapsed_seconds = time.perf_counter() - started_at
+				print(f"{archive_path.name}: wrote {index}/{total} files in {elapsed_seconds / 60:.1f} minutes", flush=True)
+	print(f"{archive_path.name}: finished writing {archive_path.stat().st_size / 1_000_000_000:.2f} GB", flush=True)
 
 
 def archive_record(archive_path, release_name, archive_type, part_number, files, release_root):
 	data_files = [path for path in files if path.relative_to(release_root).parts[0] == 'data']
+	print(f"{archive_path.name}: calculating SHA-256", flush=True)
+	started_at = time.perf_counter()
+	archive_sha256 = sha256_file(archive_path)
+	elapsed_seconds = time.perf_counter() - started_at
+	print(f"{archive_path.name}: SHA-256 finished in {elapsed_seconds / 60:.1f} minutes", flush=True)
 	return {
 		'archive_name': archive_path.name,
 		'release_name': release_name,
 		'archive_type': archive_type,
 		'part_number': part_number,
 		'archive_size_bytes': archive_path.stat().st_size,
-		'sha256': sha256_file(archive_path),
+		'sha256': archive_sha256,
 		'file_count': len(files),
 		'data_file_count': len(data_files),
 		'data_size_bytes': sum(path.stat().st_size for path in data_files),
@@ -155,16 +176,25 @@ def update_files_archive_names(release_root, archive_assignments):
 
 def write_release_checksums(release_root):
 	checksum_path = release_root / 'metadata' / 'checksums.csv'
+	paths = [
+		path
+		for path in sorted(release_root.rglob('*'))
+		if path.is_file() and path != checksum_path
+	]
 	rows = []
-	for path in sorted(release_root.rglob('*')):
-		if not path.is_file() or path == checksum_path:
-			continue
+	total = len(paths)
+	print(f"{release_root.name}: refreshing release checksums for {total} files", flush=True)
+	started_at = time.perf_counter()
+	for index, path in enumerate(paths, start=1):
 
 		rows.append({
 			'release_path': path.relative_to(release_root).as_posix(),
 			'file_size_bytes': path.stat().st_size,
 			'sha256': sha256_file(path),
 		})
+		if should_report_progress(index, total):
+			elapsed_seconds = time.perf_counter() - started_at
+			print(f"{release_root.name}: release checksums {index}/{total} files in {elapsed_seconds / 60:.1f} minutes", flush=True)
 
 	write_csv(checksum_path, rows, ['release_path', 'file_size_bytes', 'sha256'])
 
@@ -185,14 +215,19 @@ def package_release(staged_root, output_dir, release_name, target_size_bytes):
 	output_dir.mkdir(parents=True, exist_ok=True)
 	remove_old_archives(output_dir, release_name)
 
+	print(f"{release_name}: reading estimated manifest sizes", flush=True)
 	estimated_sizes = read_manifest_sizes(release_name)
+	print(f"{release_name}: collecting staged data files", flush=True)
 	data_files = release_files(release_root, 'data')
+	print(f"{release_name}: found {len(data_files)} staged data files", flush=True)
 	chunks, total_size, missing_size_count = split_into_chunks(data_files, release_root, estimated_sizes, target_size_bytes)
+	print(f"{release_name}: split into {len(chunks)} data archives", flush=True)
 
 	archive_records = []
 	archive_assignments = {}
 	for index, chunk in enumerate(chunks, start=1):
 		archive_path = output_dir / f"{release_name}_part_{index:03d}.zip"
+		print(f"{release_name}: packaging data archive {index}/{len(chunks)}", flush=True)
 		write_archive(archive_path, release_name, release_root, chunk)
 		archive_records.append(archive_record(archive_path, release_name, 'data', index, chunk, release_root))
 		for path in chunk:
@@ -204,6 +239,7 @@ def package_release(staged_root, output_dir, release_name, target_size_bytes):
 
 	metadata_files = metadata_payload_files(release_root)
 	metadata_archive_path = output_dir / f"{release_name}_metadata.zip"
+	print(f"{release_name}: packaging metadata archive with {len(metadata_files)} files", flush=True)
 	write_archive(metadata_archive_path, release_name, release_root, metadata_files)
 	metadata_record = archive_record(metadata_archive_path, release_name, 'metadata', '', metadata_files, release_root)
 

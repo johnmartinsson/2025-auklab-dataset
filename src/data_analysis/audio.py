@@ -18,7 +18,7 @@ def max_consecutive_true(mask):
     return int(np.max(ends - starts))
 
 
-def compute_soundscape_indices(audio_window, sample_rate, channel=1, nperseg=1024):
+def compute_soundscape_indices(audio_window, sample_rate, channel=1, nperseg=2048):
     features = importlib.import_module('maad.features')
     sound = importlib.import_module('maad.sound')
 

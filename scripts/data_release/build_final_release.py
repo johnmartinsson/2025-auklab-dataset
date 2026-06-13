@@ -1,6 +1,7 @@
 import argparse
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 REPO_ROOT = next(parent for parent in Path(__file__).resolve().parents if (parent / 'src').is_dir())
@@ -16,7 +17,10 @@ VALID_COMPRESSED_AUDIO_FILES_PATH = artifact_path('file_validity.valid_compresse
 
 def run_step(command):
 	print(f"\n$ {' '.join(str(part) for part in command)}", flush=True)
+	started_at = time.perf_counter()
 	subprocess.run(command, check=True, cwd=REPO_ROOT)
+	elapsed_seconds = time.perf_counter() - started_at
+	print(f"Finished in {elapsed_seconds / 60:.1f} minutes", flush=True)
 
 
 def refresh_compressed_audio_list(audio_root, output_path, extension, min_file_count):
