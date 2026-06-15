@@ -7,7 +7,15 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 from src.common import artifact_path
-from src.plotting import MAAD_METRIC_COLUMNS, count_recorded_minutes_by_hour, load_maad_hourly_averages, load_microphone_ledges, plot_season_heatmap
+from src.plotting import (
+    MAAD_METRIC_COLUMNS,
+    STAGED_COVERAGE_SERIES,
+    count_recorded_minutes_by_hour,
+    count_staged_unique_start_times_by_hour,
+    load_maad_hourly_averages,
+    load_microphone_ledges,
+    plot_season_heatmap,
+)
 
 
 VALID_AUDIO_FILES_PATH = artifact_path('file_validity.valid_audio_files')
@@ -34,12 +42,32 @@ def produce_plot(manifest_path, media_type, output_path):
     return hourly_counts_df, skipped_files
 
 
+def produce_staged_coverage_plots(staged_files_dir, output_dir):
+    hourly_counts_by_series, skipped_files = count_staged_unique_start_times_by_hour(staged_files_dir)
+
+    for series_key, (hourly_counts_df, season_start, season_end) in hourly_counts_by_series.items():
+        output_path = output_dir / 'staged_coverage' / f'{series_key}.png'
+        plot_season_heatmap(
+            hourly_counts_df=hourly_counts_df,
+            season_start=season_start,
+            season_end=season_end,
+            output_path=output_path,
+            cmap='Greens',
+            title=STAGED_COVERAGE_SERIES[series_key]['title'],
+        )
+        print(f'Wrote {output_path}')
+
+    if skipped_files:
+        print(f'Staged coverage skipped files without parseable timestamps: {len(skipped_files)}')
+
+
 def main():
     parser = argparse.ArgumentParser(description='Produce hourly recorded-minute heatmaps for valid audio and video files.')
     parser.add_argument('--audio-manifest', default=VALID_AUDIO_FILES_PATH, type=Path)
     parser.add_argument('--video-manifest', default=VALID_VIDEO_FILES_PATH, type=Path)
     parser.add_argument('--maad-analysis', default=MAAD_ANALYSIS_PATH, type=Path)
     parser.add_argument('--microphone-config', default=MICROPHONE_CONFIG_PATH, type=Path)
+    parser.add_argument('--staged-files-dir', type=Path)
     parser.add_argument('--output-dir', default=DEFAULT_OUTPUT_DIR, type=Path)
     args = parser.parse_args()
 
@@ -74,6 +102,9 @@ def main():
                 title=f'{ledge} MAAD {metric_column} hourly mean',
             )
             print(f'Wrote {output_path}')
+
+    if args.staged_files_dir:
+        produce_staged_coverage_plots(args.staged_files_dir, args.output_dir)
 
 
 if __name__ == '__main__':

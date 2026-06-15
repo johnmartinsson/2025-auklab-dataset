@@ -12,6 +12,23 @@ from src.common import load_line_list, round_to_nearest_minute, parse_file_start
 TEN_MINUTE_DURATION = timedelta(minutes=10)
 FULL_HOUR_DURATION = timedelta(hours=1)
 MAAD_METRIC_COLUMNS = ['NDSI', 'rBA', 'antroPh', 'bioPh']
+STAGED_COVERAGE_SERIES = {
+    'main_data_opus': {
+        'release': 'main_data',
+        'extension': '.opus',
+        'title': 'Main data OPUS unique start times per hour',
+    },
+    'main_data_mkv': {
+        'release': 'main_data',
+        'extension': '.mkv',
+        'title': 'Main data MKV unique start times per hour',
+    },
+    'complementary_data_wav': {
+        'release': 'complementary_data',
+        'extension': '.wav',
+        'title': 'Complementary data WAV unique start times per hour',
+    },
+}
 
 
 def audio_file_duration(file_path):
@@ -73,6 +90,73 @@ def count_recorded_minutes_by_hour(manifest_path, media_type):
     )
 
     return hourly_counts_df, season_start, season_end, skipped_files
+
+
+def staged_coverage_series_key(file_path):
+    path = Path(file_path)
+    path_parts = set(path.parts)
+    suffix = path.suffix.lower()
+
+    for series_key, series_config in STAGED_COVERAGE_SERIES.items():
+        if series_config['release'] in path_parts and suffix == series_config['extension']:
+            return series_key
+
+    return None
+
+
+def hourly_counts_from_start_times(start_times):
+    hourly_counts = {}
+    for start_time in start_times:
+        count_key = (start_time.date(), start_time.hour)
+        hourly_counts[count_key] = hourly_counts.get(count_key, 0) + 1
+
+    season_start = pd.Timestamp(min(start_times)).normalize()
+    season_end = pd.Timestamp(max(start_times)).normalize()
+    days = pd.date_range(season_start, season_end, freq='D')
+
+    hourly_counts_df = pd.DataFrame(
+        [
+            {
+                'date': day,
+                'hour': hour,
+                'count': hourly_counts.get((day.date(), hour), 0),
+            }
+            for day in days
+            for hour in range(24)
+        ]
+    )
+
+    return hourly_counts_df, season_start, season_end
+
+
+def count_staged_unique_start_times_by_hour(staged_dir):
+    start_times_by_series = {series_key: set() for series_key in STAGED_COVERAGE_SERIES}
+    skipped_files = []
+
+    for file_path in Path(staged_dir).rglob('*'):
+        if not file_path.is_file():
+            continue
+
+        series_key = staged_coverage_series_key(file_path)
+        if series_key is None:
+            continue
+
+        start_time = parse_file_start_time(file_path)
+        if start_time is None:
+            skipped_files.append(file_path)
+            continue
+
+        start_times_by_series[series_key].add(round_to_nearest_minute(start_time))
+
+    hourly_counts_by_series = {}
+    for series_key, start_times in start_times_by_series.items():
+        if start_times:
+            hourly_counts_by_series[series_key] = hourly_counts_from_start_times(start_times)
+
+    if not hourly_counts_by_series:
+        raise ValueError(f'No staged audio or video start times found in {staged_dir}')
+
+    return hourly_counts_by_series, skipped_files
 
 
 def load_microphone_ledges(config_path):
