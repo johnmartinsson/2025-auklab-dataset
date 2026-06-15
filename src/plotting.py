@@ -3,6 +3,7 @@ import pandas as pd
 import numpy as np
 import matplotlib.pyplot as plt
 from matplotlib.lines import Line2D
+from matplotlib.colors import LinearSegmentedColormap
 from datetime import timedelta
 from pathlib import Path
 
@@ -12,6 +13,37 @@ from src.common import load_line_list, round_to_nearest_minute, parse_file_start
 TEN_MINUTE_DURATION = timedelta(minutes=10)
 FULL_HOUR_DURATION = timedelta(hours=1)
 MAAD_METRIC_COLUMNS = ['NDSI', 'rBA', 'antroPh', 'bioPh']
+MAAD_METRIC_LABELS = {
+    'NDSI': 'Mean normalized difference soundscape index',
+    'rBA': 'Mean relative bioacoustic activity',
+    'antroPh': 'Mean anthropophony index',
+    'bioPh': 'Mean biophony index',
+}
+MAAD_METRIC_COLORS = {
+    'NDSI': '#1b9e77',
+    'rBA': '#2c7fb8',
+    'antroPh': '#756bb1',
+    'bioPh': '#238b45',
+}
+WEATHER_MEASUREMENT_LABELS = {
+    'temp': 'Temperature (C)',
+    'hum': 'Humidity (%)',
+    'wind_speed_last': 'Wind speed (m/s)',
+    'wind_dir_last': 'Wind direction (degrees)',
+    'rain_rate_last': 'Rain rate (mm/h)',
+    'solar_rad': 'Solar radiation',
+}
+
+
+def white_to_color_colormap(name, color):
+    return LinearSegmentedColormap.from_list(name, ['#ffffff', color], N=256)
+
+
+def maad_metric_colormap(metric_column):
+    color = MAAD_METRIC_COLORS.get(metric_column, '#2c7fb8')
+    return white_to_color_colormap(f'{metric_column}_white_to_color', color)
+
+
 EVENT_SYMBOLS = {
     'EggDate': ('E', 'Egg date'),
     'HatchDate': ('H', 'Hatch date'),
@@ -236,6 +268,12 @@ def plot_season_heatmap(
     hourly_symbols_df: pd.DataFrame | None = None,
     cmap: str = "RdYlGn",
     title: str = "Hourly Valid Counts",
+    colorbar_label: str = "Count",
+    figsize: tuple[float, float] = (7.2, 3.8),
+    max_date_ticks: int = 8,
+    hour_tick_step: int = 3,
+    vmin: float | None = 0,
+    vmax: float | None = None,
 ) -> None:
     """
     Plot a season hour-by-day heatmap decorated with optional text symbols.
@@ -267,30 +305,31 @@ def plot_season_heatmap(
             matrix.at[hour, day_key] = float(row["count"])
 
     # 2. Setup Plot
-    fig, ax = plt.subplots(figsize=(max(10, len(days) * 0.14), 9))
+    fig, ax = plt.subplots(figsize=figsize)
     
     # Draw Heatmap
+    cmap_object = plt.get_cmap(cmap) if isinstance(cmap, str) else cmap
     image = ax.imshow(
         matrix.values,
         aspect="auto",
         origin="lower",  # 0 at bottom, 23 at top
-        cmap=plt.get_cmap(cmap),
-        vmin=0, 
-        vmax=matrix.max().max() if not pd.isna(matrix.max().max()) else 1
+        cmap=cmap_object,
+        vmin=vmin,
+        vmax=vmax if vmax is not None else matrix.max().max() if not pd.isna(matrix.max().max()) else 1
     )
     
     # Add Colorbar
     colorbar = fig.colorbar(image, ax=ax, pad=0.02)
-    colorbar.set_label("Count")
+    colorbar.set_label(colorbar_label)
 
     # Format Axes
-    step = max(1, len(days) // 12)
+    step = max(1, len(days) // max_date_ticks)
     tick_positions = list(range(0, len(days), step))
     tick_labels = [days[i].strftime("%Y-%m-%d") for i in tick_positions]
 
     ax.set_xticks(tick_positions)
     ax.set_xticklabels(tick_labels, rotation=45, ha="right")
-    ax.set_yticks(range(24))
+    ax.set_yticks(range(0, 24, hour_tick_step))
     ax.set_ylabel("Hour of day")
     ax.set_xlabel("Date")
     ax.set_title(title)
@@ -356,3 +395,39 @@ def plot_season_heatmap(
     Path(output_path).parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(output_path, dpi=150, bbox_inches="tight")
     plt.close(fig)
+
+
+def plot_weather_hourly_average_heatmaps(
+    hourly_weather_df: pd.DataFrame,
+    season_start: pd.Timestamp | str,
+    season_end: pd.Timestamp | str,
+    output_dir: Path | str,
+    measurement_columns=None,
+) -> list[Path]:
+    output_dir = Path(output_dir)
+    measurement_columns = list(measurement_columns or [
+        column
+        for column in WEATHER_MEASUREMENT_LABELS
+        if column in hourly_weather_df.columns
+    ])
+    output_paths = []
+
+    for column in measurement_columns:
+        if column not in hourly_weather_df.columns:
+            continue
+
+        label = WEATHER_MEASUREMENT_LABELS.get(column, column)
+        plot_df = hourly_weather_df[['date', 'hour', column]].rename(columns={column: 'count'})
+        output_path = output_dir / f'{column}.png'
+        plot_season_heatmap(
+            hourly_counts_df=plot_df,
+            season_start=season_start,
+            season_end=season_end,
+            output_path=output_path,
+            cmap='viridis',
+            title=f'Weather: {label}',
+            colorbar_label=label,
+        )
+        output_paths.append(output_path)
+
+    return output_paths

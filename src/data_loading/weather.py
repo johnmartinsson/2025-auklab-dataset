@@ -7,9 +7,18 @@ import glob
 import os
 import sqlite3
 
+import numpy as np
 import pandas as pd
 
 WEATHER_COLS = "tspc, temp, hum, wind_speed_last, wind_dir_last, rain_rate_last, solar_rad"
+WEATHER_MEASUREMENT_COLUMNS = [
+    "temp",
+    "hum",
+    "wind_speed_last",
+    "wind_dir_last",
+    "rain_rate_last",
+    "solar_rad",
+]
 DEFAULT_WIND_DIRECTION_OFFSET_DEGREES = 15.0
 
 
@@ -25,6 +34,15 @@ def calibrate_wind_direction(
     """
     direction = pd.to_numeric(wind_direction, errors="coerce")
     return (direction + float(offset_degrees)) % 360.0
+
+
+def circular_mean_degrees(values: pd.Series) -> float:
+    values = pd.to_numeric(values, errors="coerce").dropna()
+    if values.empty:
+        return np.nan
+
+    radians = np.deg2rad(values)
+    return float(np.rad2deg(np.arctan2(np.sin(radians).mean(), np.cos(radians).mean())) % 360.0)
 
 
 def load_all_weather(
@@ -89,6 +107,55 @@ def load_all_weather(
     print(f"Loaded {len(weather):,} seconds of weather data.")
     print(f"  Date range: {weather['timestamp'].min()} → {weather['timestamp'].max()}")
     return weather
+
+
+def load_weather_hourly_averages(
+    weather_dir: str,
+    start_time=None,
+    end_time=None,
+    measurement_columns=None,
+    wind_direction_offset_degrees: float = DEFAULT_WIND_DIRECTION_OFFSET_DEGREES,
+) -> tuple[pd.DataFrame, pd.Timestamp, pd.Timestamp]:
+    """Load WeatherLink data and average each measurement by date and hour."""
+    weather = load_all_weather(
+        weather_dir,
+        wind_direction_offset_degrees=wind_direction_offset_degrees,
+    )
+
+    if start_time is not None:
+        weather = weather[weather["timestamp"] >= pd.Timestamp(start_time)]
+    if end_time is not None:
+        weather = weather[weather["timestamp"] <= pd.Timestamp(end_time)]
+    if weather.empty:
+        raise ValueError("No weather data found in the requested date range")
+
+    measurement_columns = list(measurement_columns or WEATHER_MEASUREMENT_COLUMNS)
+    missing_columns = sorted(set(measurement_columns) - set(weather.columns))
+    if missing_columns:
+        raise ValueError(f"Weather data is missing columns: {', '.join(missing_columns)}")
+
+    weather = weather.copy()
+    weather["date"] = weather["timestamp"].dt.normalize()
+    group_columns = ["date", "hour"]
+    mean_columns = [column for column in measurement_columns if column != "wind_dir_last"]
+
+    if mean_columns:
+        hourly = weather.groupby(group_columns, as_index=False)[mean_columns].mean()
+    else:
+        hourly = weather[group_columns].drop_duplicates().sort_values(group_columns).reset_index(drop=True)
+
+    if "wind_dir_last" in measurement_columns:
+        wind_direction = (
+            weather.groupby(group_columns)["wind_dir_last"]
+            .apply(circular_mean_degrees)
+            .reset_index(name="wind_dir_last")
+        )
+        hourly = hourly.merge(wind_direction, on=group_columns, how="left")
+
+    hourly = hourly[group_columns + measurement_columns]
+    season_start = weather["timestamp"].min().normalize()
+    season_end = weather["timestamp"].max().normalize()
+    return hourly, season_start, season_end
 
 
 def load_weather_date(
