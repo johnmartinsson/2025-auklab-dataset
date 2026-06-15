@@ -4,7 +4,7 @@ from pathlib import Path
 from zipfile import ZIP_STORED, ZipFile
 
 from src.common import artifact_path
-from src.data_release.documentation import FILES_FIELDS, sha256_file, write_csv
+from src.data_release.documentation import FILES_FIELDS, sha256_file, write_csv, write_release_sha256sums
 
 
 RELEASE_NAMES = ['main_data', 'complementary_data']
@@ -174,31 +174,6 @@ def update_files_archive_names(release_root, archive_assignments):
 	write_files_manifest(release_root, rows)
 
 
-def write_release_checksums(release_root):
-	checksum_path = release_root / 'metadata' / 'checksums.csv'
-	paths = [
-		path
-		for path in sorted(release_root.rglob('*'))
-		if path.is_file() and path != checksum_path
-	]
-	rows = []
-	total = len(paths)
-	print(f"{release_root.name}: refreshing release checksums for {total} files", flush=True)
-	started_at = time.perf_counter()
-	for index, path in enumerate(paths, start=1):
-
-		rows.append({
-			'release_path': path.relative_to(release_root).as_posix(),
-			'file_size_bytes': path.stat().st_size,
-			'sha256': sha256_file(path),
-		})
-		if should_report_progress(index, total):
-			elapsed_seconds = time.perf_counter() - started_at
-			print(f"{release_root.name}: release checksums {index}/{total} files in {elapsed_seconds / 60:.1f} minutes", flush=True)
-
-	write_csv(checksum_path, rows, ['release_path', 'file_size_bytes', 'sha256'])
-
-
 def remove_old_archives(output_dir, release_name):
 	for old_archive in output_dir.glob(f"{release_name}_part_*.zip"):
 		old_archive.unlink()
@@ -235,7 +210,7 @@ def package_release(staged_root, output_dir, release_name, target_size_bytes):
 
 	update_files_archive_names(release_root, archive_assignments)
 	write_csv(release_root / 'metadata' / 'archives.csv', archive_records, ARCHIVE_FIELDS)
-	write_release_checksums(release_root)
+	write_release_sha256sums(release_root)
 
 	metadata_files = metadata_payload_files(release_root)
 	metadata_archive_path = output_dir / f"{release_name}_metadata.zip"
@@ -277,8 +252,8 @@ Included releases:
 ## Files
 
 - `README.md`: this file.
-- `archives.csv`: archive sizes, SHA-256 checksums, and release membership.
-- `SHA256SUMS.txt`: SHA-256 checksums for all zip archives.
+- `archives.csv`: structured archive manifest with archive sizes, SHA-256 checksums, archive type, release membership, and file counts.
+- `SHA256SUMS.txt`: standard SHA-256 checksum file for all zip archives, suitable for tools such as `sha256sum -c SHA256SUMS.txt`.
 - `*_metadata.zip`: README files, metadata, and the extraction helper script for each release.
 - `*_part_*.zip`: data archives.
 

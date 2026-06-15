@@ -42,6 +42,7 @@ RELEASE_INFO = {
 
 FILES_FIELDS = ['release_path', 'media_type', 'file_name', 'start_time', 'file_size_bytes', 'sha256', 'archive_name']
 VALIDATION_FIELDS = ['release_name', 'check_name', 'scope', 'status', 'details']
+RELEASE_SHA256SUMS_NAME = 'SHA256SUMS.txt'
 
 
 def should_report_progress(index, total):
@@ -82,6 +83,31 @@ def sha256_file(path):
 		for chunk in iter(lambda: f.read(1024 * 1024), b''):
 			digest.update(chunk)
 	return digest.hexdigest()
+
+
+def write_release_sha256sums(release_root):
+	checksum_path = release_root / 'metadata' / RELEASE_SHA256SUMS_NAME
+	legacy_checksum_path = release_root / 'metadata' / 'checksums.csv'
+	if legacy_checksum_path.exists():
+		legacy_checksum_path.unlink()
+
+	paths = [
+		path
+		for path in sorted(release_root.rglob('*'))
+		if path.is_file() and path != checksum_path
+	]
+	lines = []
+	total = len(paths)
+	print(f"{release_root.name}: writing release SHA256SUMS for {total} files", flush=True)
+	started_at = time.perf_counter()
+	for index, path in enumerate(paths, start=1):
+		rel_path = path.relative_to(release_root).as_posix()
+		lines.append(f'{sha256_file(path)}  {rel_path}')
+		if should_report_progress(index, total):
+			elapsed_seconds = time.perf_counter() - started_at
+			print(f"{release_root.name}: release SHA256SUMS {index}/{total} files in {elapsed_seconds / 60:.1f} minutes", flush=True)
+
+	checksum_path.write_text('\n'.join(lines) + '\n', encoding='utf-8')
 
 
 def git_commit():
@@ -173,7 +199,7 @@ Intended host: {info['intended_host']}.
 
 ## Checksums
 
-Use `metadata/files.csv` for the data-file inventory and `metadata/checksums.csv` for checksums of all files in this release directory.
+Use `metadata/files.csv` for the data-file inventory and `metadata/SHA256SUMS.txt` to verify all files in this release directory.
 
 ## Extract And Verify
 
@@ -225,19 +251,36 @@ def write_metadata_readme(release_root):
 
 This directory contains metadata for the release directory one level above.
 
+## Files
+
 - `README.md`: this file.
-- `files.csv`: release-relative data-file inventory with file sizes and SHA-256 checksums.
-- `archives.csv`: release-relative list of data archives produced for this release.
-- `checksums.csv`: release-relative checksums for all files in the release directory.
+- `files.csv`: release-relative data-file inventory with file sizes, SHA-256 checksums, and archive membership.
+- `archives.csv`: release-relative list of data archives produced for this release. The extraction script uses this file to verify downloaded archives before extraction.
+- `SHA256SUMS.txt`: standard SHA-256 checksum file for all files in the release directory, excluding `metadata/SHA256SUMS.txt` itself. Run from the release root with `sha256sum -c metadata/SHA256SUMS.txt`.
 - `provenance.yaml`: short summary of how the release directory was generated.
 - `validation_summary.csv`: compact summary of validation checks and counts.
-- `selected_audio_files.csv`: selected audio files used to build the release.
-- `selected_video_files.csv`: selected video files used to build the release, if applicable.
-- `selected_weather_files.csv`: selected weather files used to build the release, if applicable.
 - `ecological_events.csv`: ecological event metadata used for event-based selection.
 - `config/`: copied configuration files used during release preparation.
 
-Paths in `files.csv` and `checksums.csv` are relative to the release root.
+Paths in `files.csv` and `SHA256SUMS.txt` are relative to the release root.
+
+## Ecological Events
+
+`ecological_events.csv` contains 2025 per-station breeding-event metadata exported from the AukLab ecological metadata database. Each row represents a breeding record joined to the station metadata used during release selection.
+
+Important fields:
+
+- `PairID`: breeding-pair identifier from the source database.
+- `station_id`: station identifier from the source database.
+- `station_name`: station name used to connect ecological events to microphone and camera locations.
+- `Yr`: breeding year.
+- `EggDate`: date or datetime associated with egg laying.
+- `HatchDate`: date or datetime associated with hatching.
+- `ChickGoneDate`: date or datetime when the chick was no longer present.
+- `EggLossDate`: date or datetime associated with egg loss, if applicable.
+- `ChickLossDate`: date or datetime associated with chick loss, if applicable.
+
+Date fields may be empty when an event was not recorded for a row. The event-date columns above were used to select event-focused video windows and complementary original WAV audio.
 """
 	write_text(release_root / 'metadata' / 'README.md', text)
 

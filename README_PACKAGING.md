@@ -85,10 +85,10 @@ The export step creates:
 - `metadata/files.csv`
 - `metadata/provenance.yaml`
 - `metadata/validation_summary.csv`
-- selected-file CSVs
+- internal selected-file CSVs under `artefacts/release_provenence/`
 - copied config files
 - ecological events CSV
-- checksums CSV
+- `metadata/SHA256SUMS.txt` with release-tree checksums
 
 ## Package Archives
 
@@ -111,8 +111,8 @@ python scripts/data_release/build_final_release.py \
 The archive output directory contains:
 
 - `README.md`: first-step extraction instructions for users.
-- `archives.csv`: archive sizes, SHA-256 checksums, and release membership.
-- `SHA256SUMS.txt`: SHA-256 checksums for all zip archives.
+- `archives.csv`: structured archive manifest with archive sizes, SHA-256 checksums, archive type, release membership, and file counts.
+- `SHA256SUMS.txt`: standard SHA-256 checksum file for all zip archives, suitable for `sha256sum -c SHA256SUMS.txt`.
 - `main_data_metadata.zip` and `complementary_data_metadata.zip`: release READMEs, metadata, and extraction scripts.
 - `main_data_part_*.zip` and `complementary_data_part_*.zip`: data files only.
 

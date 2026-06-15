@@ -13,7 +13,7 @@ if str(REPO_ROOT) not in sys.path:
 	sys.path.insert(0, str(REPO_ROOT))
 
 from src.common import artifact_path
-from src.data_release.documentation import sha256_file, write_csv, write_release_documentation
+from src.data_release.documentation import write_csv, write_release_documentation, write_release_sha256sums
 from src.data_loading.auklab_db import load_station_events
 
 
@@ -21,6 +21,7 @@ MAIN_AUDIO_MANIFEST = artifact_path('release_manifests.main_data_audio_manifest'
 MAIN_VIDEO_MANIFEST = artifact_path('release_manifests.main_data_video_manifest')
 MAIN_WEATHER_MANIFEST = artifact_path('release_manifests.main_data_weather_manifest')
 COMPLEMENTARY_AUDIO_MANIFEST = artifact_path('release_manifests.complementary_data_audio_manifest')
+SELECTED_FILE_ARTIFACT_DIR = artifact_path('release_provenence.output_dir')
 DATA_RELEASE_CONFIG_PATH = 'config/data_release.yaml'
 MAIN_CONFIG_PATH = 'config/config.yaml'
 CONFIG_DIR = 'config'
@@ -123,29 +124,14 @@ def write_ecological_events(release_root, db_path):
 	events.to_csv(release_root / 'metadata' / 'ecological_events.csv', index=False)
 
 
-def write_checksums(release_root):
-	checksum_path = release_root / 'metadata' / 'checksums.csv'
-	paths = [
-		path
-		for path in sorted(release_root.rglob('*'))
-		if path.is_file() and path != checksum_path
-	]
-	rows = []
-	total = len(paths)
-	print(f"{release_root.name}: writing checksums for {total} files", flush=True)
-	started_at = time.perf_counter()
-	for index, path in enumerate(paths, start=1):
-
-		rows.append({
-			'release_path': path.relative_to(release_root).as_posix(),
-			'file_size_bytes': path.stat().st_size,
-			'sha256': sha256_file(path),
-		})
-		if should_report_progress(index, total):
-			elapsed_seconds = time.perf_counter() - started_at
-			print(f"{release_root.name}: checksummed {index}/{total} files in {elapsed_seconds / 60:.1f} minutes", flush=True)
-
-	write_csv(checksum_path, rows, ['release_path', 'file_size_bytes', 'sha256'])
+def write_selected_file_artifacts(release_name, selected_audio, selected_video, selected_weather):
+	output_dir = SELECTED_FILE_ARTIFACT_DIR / release_name
+	if output_dir.exists():
+		shutil.rmtree(output_dir)
+	output_dir.mkdir(parents=True, exist_ok=True)
+	write_csv(output_dir / 'selected_audio_files.csv', selected_audio, SELECTED_FIELDS)
+	write_csv(output_dir / 'selected_video_files.csv', selected_video, SELECTED_FIELDS)
+	write_csv(output_dir / 'selected_weather_files.csv', selected_weather, SELECTED_FIELDS)
 
 
 def prepare_release_root(output_dir, release_name):
@@ -157,9 +143,7 @@ def prepare_release_root(output_dir, release_name):
 
 
 def write_metadata(release_root, release_name, selected_audio, selected_video, selected_weather, db_path, config, dummy):
-	write_csv(release_root / 'metadata' / 'selected_audio_files.csv', selected_audio, SELECTED_FIELDS)
-	write_csv(release_root / 'metadata' / 'selected_video_files.csv', selected_video, SELECTED_FIELDS)
-	write_csv(release_root / 'metadata' / 'selected_weather_files.csv', selected_weather, SELECTED_FIELDS)
+	write_selected_file_artifacts(release_name, selected_audio, selected_video, selected_weather)
 	write_ecological_events(release_root, db_path)
 	copy_config_files(release_root)
 	write_release_documentation(
@@ -171,7 +155,7 @@ def write_metadata(release_root, release_name, selected_audio, selected_video, s
 		config,
 		dummy,
 	)
-	write_checksums(release_root)
+	write_release_sha256sums(release_root)
 
 
 def compressed_audio_path(compressed_audio_dir, extension, row):

@@ -82,6 +82,12 @@ artifacts:
       produced_by: scripts/data_release/compress_audio_files.py
       used_by: []
 
+  release_provenence:
+    output_dir:
+      path: artefacts/release_provenence
+      produced_by: scripts/data_release/export_data.py
+      used_by: []
+
   analysis:
     audio_data_validity:
       path: artefacts/analysis/audio_data_validity.csv
