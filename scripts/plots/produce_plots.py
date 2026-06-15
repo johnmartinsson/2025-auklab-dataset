@@ -12,6 +12,7 @@ from src.plotting import (
     STAGED_COVERAGE_SERIES,
     count_recorded_minutes_by_hour,
     count_staged_unique_start_times_by_hour,
+    load_ecological_event_symbols,
     load_maad_hourly_averages,
     load_microphone_ledges,
     plot_season_heatmap,
@@ -42,16 +43,34 @@ def produce_plot(manifest_path, media_type, output_path):
     return hourly_counts_df, skipped_files
 
 
-def produce_staged_coverage_plots(staged_files_dir, output_dir):
+def ecological_events_path(staged_files_dir):
+    path = staged_files_dir / 'main_data' / 'metadata' / 'ecological_events.csv'
+    if path.exists():
+        return path
+
+    path = staged_files_dir / 'complementary_data' / 'metadata' / 'ecological_events.csv'
+    if path.exists():
+        return path
+
+    return None
+
+
+def produce_staged_coverage_plots(staged_files_dir, output_dir, plot_ecological_events=True):
     hourly_counts_by_series, skipped_files = count_staged_unique_start_times_by_hour(staged_files_dir)
+    events_path = ecological_events_path(staged_files_dir) if plot_ecological_events else None
 
     for series_key, (hourly_counts_df, season_start, season_end) in hourly_counts_by_series.items():
+        hourly_symbols_df = None
+        if events_path:
+            hourly_symbols_df = load_ecological_event_symbols(events_path, season_start, season_end)
+
         output_path = output_dir / 'staged_coverage' / f'{series_key}.png'
         plot_season_heatmap(
             hourly_counts_df=hourly_counts_df,
             season_start=season_start,
             season_end=season_end,
             output_path=output_path,
+            hourly_symbols_df=hourly_symbols_df,
             cmap='Greens',
             title=STAGED_COVERAGE_SERIES[series_key]['title'],
         )
@@ -68,6 +87,7 @@ def main():
     parser.add_argument('--maad-analysis', default=MAAD_ANALYSIS_PATH, type=Path)
     parser.add_argument('--microphone-config', default=MICROPHONE_CONFIG_PATH, type=Path)
     parser.add_argument('--staged-files-dir', type=Path)
+    parser.add_argument('--no-ecological-events', action='store_true')
     parser.add_argument('--output-dir', default=DEFAULT_OUTPUT_DIR, type=Path)
     args = parser.parse_args()
 
@@ -104,7 +124,11 @@ def main():
             print(f'Wrote {output_path}')
 
     if args.staged_files_dir:
-        produce_staged_coverage_plots(args.staged_files_dir, args.output_dir)
+        produce_staged_coverage_plots(
+            args.staged_files_dir,
+            args.output_dir,
+            plot_ecological_events=not args.no_ecological_events,
+        )
 
 
 if __name__ == '__main__':

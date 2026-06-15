@@ -12,6 +12,13 @@ from src.common import load_line_list, round_to_nearest_minute, parse_file_start
 TEN_MINUTE_DURATION = timedelta(minutes=10)
 FULL_HOUR_DURATION = timedelta(hours=1)
 MAAD_METRIC_COLUMNS = ['NDSI', 'rBA', 'antroPh', 'bioPh']
+EVENT_SYMBOLS = {
+    'EggDate': ('E', 'Egg date'),
+    'HatchDate': ('H', 'Hatch date'),
+    'ChickGoneDate': ('G', 'Chick gone date'),
+    'EggLossDate': ('X', 'Egg loss date'),
+    'ChickLossDate': ('D', 'Chick loss date'),
+}
 STAGED_COVERAGE_SERIES = {
     'main_data_opus': {
         'release': 'main_data',
@@ -159,6 +166,42 @@ def count_staged_unique_start_times_by_hour(staged_dir):
     return hourly_counts_by_series, skipped_files
 
 
+def load_ecological_event_symbols(events_csv_path, season_start=None, season_end=None):
+    events = pd.read_csv(events_csv_path)
+    symbols_by_hour = {}
+
+    for event_column, (symbol, label) in EVENT_SYMBOLS.items():
+        if event_column not in events.columns:
+            continue
+
+        for event_time in pd.to_datetime(events[event_column], errors='coerce').dropna():
+            event_date = event_time.normalize()
+            if season_start is not None and event_date < pd.Timestamp(season_start).normalize():
+                continue
+            if season_end is not None and event_date > pd.Timestamp(season_end).normalize():
+                continue
+
+            key = (event_date, event_time.hour)
+            symbols_by_hour.setdefault(key, set()).add(symbol)
+
+    rows = [
+        {
+            'date': date,
+            'hour': hour,
+            'symbol': '+'.join(event_symbol for event_symbol, _ in EVENT_SYMBOLS.values() if event_symbol in symbols),
+            'label': ' / '.join(label for event_symbol, label in EVENT_SYMBOLS.values() if event_symbol in symbols),
+        }
+        for (date, hour), symbols in sorted(symbols_by_hour.items())
+    ]
+    symbols_df = pd.DataFrame(rows, columns=['date', 'hour', 'symbol', 'label'])
+    symbols_df.attrs['legend_labels'] = {
+        symbol: label
+        for symbol, label in EVENT_SYMBOLS.values()
+    }
+
+    return symbols_df
+
+
 def load_microphone_ledges(config_path):
     with open(config_path, 'r') as f:
         config = json.load(f)
@@ -224,7 +267,7 @@ def plot_season_heatmap(
             matrix.at[hour, day_key] = float(row["count"])
 
     # 2. Setup Plot
-    fig, ax = plt.subplots(figsize=(max(10, len(days) * 0.14), 6))
+    fig, ax = plt.subplots(figsize=(max(10, len(days) * 0.14), 9))
     
     # Draw Heatmap
     image = ax.imshow(
@@ -253,9 +296,10 @@ def plot_season_heatmap(
     ax.set_title(title)
 
     # 3. Decorate with Symbols (if provided)
+    has_legend = False
     if hourly_symbols_df is not None and not hourly_symbols_df.empty:
         day_index_map = {d: i for i, d in enumerate(days)}
-        legend_map = {}  # Store unique symbols and their labels for the legend
+        legend_map = dict(hourly_symbols_df.attrs.get('legend_labels', {}))
         
         for _, row in hourly_symbols_df.iterrows():
             day_key = pd.Timestamp(row["date"]).normalize()
@@ -280,8 +324,7 @@ def plot_season_heatmap(
                     zorder=4
                 )
                 
-                # Register symbol for legend
-                if symbol not in legend_map:
+                if symbol not in legend_map and '+' not in symbol:
                     legend_map[symbol] = label
 
         # Draw custom legend for symbols
@@ -301,13 +344,15 @@ def plot_season_heatmap(
             ax.legend(
                 handles=legend_handles,
                 title="Events",
-                loc="upper left",
-                bbox_to_anchor=(1.01, 1.0),
+                loc="upper center",
+                bbox_to_anchor=(0.5, -0.30),
+                ncol=len(legend_handles),
                 frameon=True,
             )
+            has_legend = True
 
     # 4. Save and close
-    fig.tight_layout()
+    fig.tight_layout(rect=(0, 0.24, 1, 1) if has_legend else None)
     Path(output_path).parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(output_path, dpi=150, bbox_inches="tight")
     plt.close(fig)
