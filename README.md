@@ -1,6 +1,8 @@
 # AukLab 2025 Data Release Support
 
-This repository contains the scripts and configuration used to prepare the AukLab 2025 data release.
+This repository contains:
+- the scripts and configuration used to prepare the AukLab 2025 audio-visual data release, and
+- TODO!!! source code and examples to get started with working with the AukLab 2025 audio-visual dataset.
 
 It is a support repository, not the data release itself. The full data are intended to be hosted as two related deposits:
 
