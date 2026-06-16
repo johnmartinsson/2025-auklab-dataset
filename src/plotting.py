@@ -3,7 +3,7 @@ import pandas as pd
 import numpy as np
 import matplotlib.pyplot as plt
 from matplotlib.lines import Line2D
-from matplotlib.colors import LinearSegmentedColormap
+from matplotlib.colors import BoundaryNorm, LinearSegmentedColormap, ListedColormap
 from datetime import timedelta
 from pathlib import Path
 
@@ -44,12 +44,19 @@ def maad_metric_colormap(metric_column):
     return white_to_color_colormap(f'{metric_column}_white_to_color', color)
 
 
+def staged_coverage_colormap():
+    colors = ['#ffffff', '#dbeafe', '#93c5fd', '#60a5fa', '#34d399', '#fbbf24', '#ef4444']
+    cmap = ListedColormap(colors, name='staged_coverage_0_6')
+    norm = BoundaryNorm(np.arange(-0.5, 7.5, 1), cmap.N, clip=True)
+    return cmap, norm, list(range(7))
+
+
 EVENT_SYMBOLS = {
-    'EggDate': ('E', 'Egg date'),
-    'HatchDate': ('H', 'Hatch date'),
-    'ChickGoneDate': ('G', 'Chick gone date'),
-    'EggLossDate': ('X', 'Egg loss date'),
-    'ChickLossDate': ('D', 'Chick loss date'),
+    'EggDate': ('E', 'Egg Laid'),
+    'HatchDate': ('H', 'Egg Hatched'),
+    'ChickGoneDate': ('G', 'Chick Jumped'),
+    'EggLossDate': ('X', 'Egg Lost'),
+    'ChickLossDate': ('D', 'Chick Lost'),
 }
 STAGED_COVERAGE_SERIES = {
     'main_data_opus': {
@@ -234,6 +241,35 @@ def load_ecological_event_symbols(events_csv_path, season_start=None, season_end
     return symbols_df
 
 
+def load_chick_jump_symbols(events_csv_path, station_name, season_start=None, season_end=None):
+    events = pd.read_csv(events_csv_path)
+    if 'station_name' not in events.columns or 'ChickGoneDate' not in events.columns:
+        return pd.DataFrame(columns=['date', 'hour', 'symbol', 'label'])
+
+    events = events[events['station_name'] == station_name]
+    jump_hours = set()
+    for event_time in pd.to_datetime(events['ChickGoneDate'], errors='coerce').dropna():
+        event_date = event_time.normalize()
+        if season_start is not None and event_date < pd.Timestamp(season_start).normalize():
+            continue
+        if season_end is not None and event_date > pd.Timestamp(season_end).normalize():
+            continue
+
+        jump_hours.add((event_date, event_time.hour))
+
+    rows = [
+        {
+            'date': event_date,
+            'hour': hour,
+            'symbol': '.',
+            'label': 'Chick jump',
+        }
+        for event_date, hour in sorted(jump_hours)
+    ]
+
+    return pd.DataFrame(rows, columns=['date', 'hour', 'symbol', 'label'])
+
+
 def load_microphone_ledges(config_path):
     with open(config_path, 'r') as f:
         config = json.load(f)
@@ -241,6 +277,16 @@ def load_microphone_ledges(config_path):
     return {
         int(channel): microphone['ledge']
         for channel, microphone in config['microphones'].items()
+    }
+
+
+def load_microphone_ledge_stations(config_path):
+    with open(config_path, 'r') as f:
+        config = json.load(f)
+
+    return {
+        microphone['ledge']: microphone['station_name']
+        for microphone in config['microphones'].values()
     }
 
 
@@ -260,6 +306,118 @@ def load_maad_hourly_averages(parquet_path, metric_columns=MAAD_METRIC_COLUMNS):
     return hourly_df, hourly_df['date'].min(), hourly_df['date'].max()
 
 
+def heatmap_matrix(hourly_counts_df, season_start, season_end):
+    start_dt = pd.Timestamp(season_start).normalize()
+    end_dt = pd.Timestamp(season_end).normalize()
+    days = list(pd.date_range(start_dt, end_dt, freq="D"))
+    matrix = pd.DataFrame(np.nan, index=range(24), columns=days, dtype=float)
+
+    for _, row in hourly_counts_df.iterrows():
+        day_key = pd.Timestamp(row["date"]).normalize()
+        hour = int(row["hour"])
+        if day_key in matrix.columns and 0 <= hour <= 23:
+            matrix.at[hour, day_key] = float(row["count"])
+
+    return matrix, days
+
+
+def normalize_matrix_0_1(matrix):
+    values = matrix.to_numpy(dtype=float)
+    if np.all(np.isnan(values)):
+        return matrix
+
+    min_value = np.nanmin(values)
+    max_value = np.nanmax(values)
+    if max_value == min_value:
+        return pd.DataFrame(np.zeros_like(values), index=matrix.index, columns=matrix.columns)
+
+    normalized_values = (values - min_value) / (max_value - min_value)
+    return pd.DataFrame(normalized_values, index=matrix.index, columns=matrix.columns)
+
+
+def draw_heatmap_symbols(ax, days, hourly_symbols_df):
+    if hourly_symbols_df is None or hourly_symbols_df.empty:
+        return
+
+    day_index_map = {day: index for index, day in enumerate(days)}
+    for _, row in hourly_symbols_df.iterrows():
+        day_key = pd.Timestamp(row['date']).normalize()
+        hour = int(row['hour'])
+        symbol = str(row['symbol']).strip()
+        if day_key not in day_index_map or not 0 <= hour <= 23 or not symbol:
+            continue
+
+        x_coord = day_index_map[day_key]
+        if symbol == '.':
+            ax.scatter(x_coord, hour, marker='.', s=16, color='black', zorder=4)
+        else:
+            ax.text(
+                x=x_coord,
+                y=hour,
+                s=symbol,
+                ha='center',
+                va='center',
+                fontsize=10,
+                color='black',
+                fontweight='bold',
+                zorder=4,
+            )
+
+
+def plot_two_panel_maad_heatmap(
+    maad_hourly_df,
+    ledge_channels,
+    metric_column,
+    season_start,
+    season_end,
+    output_path,
+    chick_jump_symbols_by_ledge=None,
+):
+    ledges = ['TRI7C', 'ROST2']
+    cmap = maad_metric_colormap(metric_column)
+    plot_data = []
+
+    for ledge in ledges:
+        channel = ledge_channels[ledge]
+        panel_df = maad_hourly_df[
+            (maad_hourly_df['channel'] == channel)
+            & (maad_hourly_df['date'] >= pd.Timestamp(season_start).normalize())
+            & (maad_hourly_df['date'] <= pd.Timestamp(season_end).normalize())
+        ][['date', 'hour', metric_column]].rename(columns={metric_column: 'count'})
+        matrix, days = heatmap_matrix(panel_df, season_start, season_end)
+        plot_data.append((ledge, normalize_matrix_0_1(matrix), days))
+
+    fig, axes = plt.subplots(1, 2, figsize=(7.2, 3.7), sharey=True)
+    fig.subplots_adjust(left=0.08, right=0.86, bottom=0.24, top=0.88, wspace=0.12)
+
+    image = None
+    for ax, (ledge, matrix, days) in zip(axes, plot_data):
+        image = ax.imshow(
+            matrix.values,
+            aspect='auto',
+            origin='lower',
+            cmap=cmap,
+            vmin=0,
+            vmax=1,
+        )
+        step = max(1, len(days) // 4)
+        tick_positions = list(range(0, len(days), step))
+        ax.set_xticks(tick_positions)
+        ax.set_xticklabels([days[index].strftime('%b %d') for index in tick_positions], rotation=45, ha='right')
+        ax.set_yticks(range(0, 24, 3))
+        ax.set_xlabel('Date')
+        ax.set_title(f'{ledge} {metric_column}')
+        draw_heatmap_symbols(ax, days, (chick_jump_symbols_by_ledge or {}).get(ledge))
+
+    axes[0].set_ylabel('Hour of day')
+    colorbar_axis = fig.add_axes([0.89, 0.24, 0.02, 0.64])
+    colorbar = fig.colorbar(image, cax=colorbar_axis)
+    colorbar.set_label(f'Within-ledge normalized {metric_column}')
+    Path(output_path).parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(output_path, dpi=300, bbox_inches='tight')
+    plt.close(fig)
+
+
 def plot_season_heatmap(
     hourly_counts_df: pd.DataFrame,
     season_start: pd.Timestamp | str,
@@ -274,6 +432,9 @@ def plot_season_heatmap(
     hour_tick_step: int = 3,
     vmin: float | None = 0,
     vmax: float | None = None,
+    show_symbol_legend: bool = True,
+    norm=None,
+    colorbar_ticks=None,
 ) -> None:
     """
     Plot a season hour-by-day heatmap decorated with optional text symbols.
@@ -289,37 +450,28 @@ def plot_season_heatmap(
         - symbol: The character to print in the cell (e.g., "*", "X")
         - label: Description of the symbol for the legend
     """
-    # 1. Prepare Date Range and Matrix
-    start_dt = pd.Timestamp(season_start).normalize()
-    end_dt = pd.Timestamp(season_end).normalize()
-    days = list(pd.date_range(start_dt, end_dt, freq="D"))
-    
-    # Initialize a 24xN matrix with NaNs (or 0s)
-    matrix = pd.DataFrame(np.nan, index=range(24), columns=days, dtype=float)
-
-    # Populate counts matrix
-    for _, row in hourly_counts_df.iterrows():
-        day_key = pd.Timestamp(row["date"]).normalize()
-        hour = int(row["hour"])
-        if day_key in matrix.columns and 0 <= hour <= 23:
-            matrix.at[hour, day_key] = float(row["count"])
+    matrix, days = heatmap_matrix(hourly_counts_df, season_start, season_end)
 
     # 2. Setup Plot
     fig, ax = plt.subplots(figsize=figsize)
     
     # Draw Heatmap
     cmap_object = plt.get_cmap(cmap) if isinstance(cmap, str) else cmap
-    image = ax.imshow(
-        matrix.values,
-        aspect="auto",
-        origin="lower",  # 0 at bottom, 23 at top
-        cmap=cmap_object,
-        vmin=vmin,
-        vmax=vmax if vmax is not None else matrix.max().max() if not pd.isna(matrix.max().max()) else 1
-    )
+    image_kwargs = {
+        'aspect': 'auto',
+        'origin': 'lower',
+        'cmap': cmap_object,
+    }
+    if norm is None:
+        image_kwargs['vmin'] = vmin
+        image_kwargs['vmax'] = vmax if vmax is not None else matrix.max().max() if not pd.isna(matrix.max().max()) else 1
+    else:
+        image_kwargs['norm'] = norm
+
+    image = ax.imshow(matrix.values, **image_kwargs)
     
     # Add Colorbar
-    colorbar = fig.colorbar(image, ax=ax, pad=0.02)
+    colorbar = fig.colorbar(image, ax=ax, pad=0.02, ticks=colorbar_ticks)
     colorbar.set_label(colorbar_label)
 
     # Format Axes
@@ -338,36 +490,18 @@ def plot_season_heatmap(
     has_legend = False
     if hourly_symbols_df is not None and not hourly_symbols_df.empty:
         day_index_map = {d: i for i, d in enumerate(days)}
-        legend_map = dict(hourly_symbols_df.attrs.get('legend_labels', {}))
+        legend_map = dict(hourly_symbols_df.attrs.get('legend_labels', {})) if show_symbol_legend else {}
         
         for _, row in hourly_symbols_df.iterrows():
-            day_key = pd.Timestamp(row["date"]).normalize()
-            hour = int(row["hour"])
             symbol = str(row["symbol"]).strip()
             label = str(row.get("label", "Event")).strip()
-            
-            # If coordinates are valid, place the text in the cell
-            if day_key in day_index_map and 0 <= hour <= 23 and symbol:
-                x_coord = day_index_map[day_key]
-                y_coord = hour
-                
-                ax.text(
-                    x=x_coord,
-                    y=y_coord,
-                    s=symbol,
-                    ha="center",
-                    va="center",
-                    fontsize=10,
-                    color="black",
-                    fontweight="bold",
-                    zorder=4
-                )
-                
-                if symbol not in legend_map and '+' not in symbol:
-                    legend_map[symbol] = label
+            if show_symbol_legend and symbol not in legend_map and '+' not in symbol:
+                legend_map[symbol] = label
+
+        draw_heatmap_symbols(ax, days, hourly_symbols_df)
 
         # Draw custom legend for symbols
-        if legend_map:
+        if show_symbol_legend and legend_map:
             legend_handles = [
                 Line2D(
                     [0], [0], 
@@ -431,3 +565,92 @@ def plot_weather_hourly_average_heatmaps(
         output_paths.append(output_path)
 
     return output_paths
+
+
+def plot_season_wind_rose(weather_df: pd.DataFrame, output_path: Path | str) -> pd.DataFrame:
+    working = weather_df[['wind_speed_last', 'wind_dir_last']].copy()
+    working['wind_speed_last'] = pd.to_numeric(working['wind_speed_last'], errors='coerce')
+    working['wind_dir_last'] = pd.to_numeric(working['wind_dir_last'], errors='coerce') % 360.0
+    working = working.dropna()
+    if working.empty:
+        raise ValueError('No valid wind speed and direction rows available for wind rose plotting')
+
+    direction_labels = [
+        'N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE',
+        'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW',
+    ]
+    direction_edges = np.linspace(0.0, 360.0, len(direction_labels) + 1)
+    speed_edges = np.array([0.0, 0.5, 2.0, 5.0, 8.0, np.inf])
+    speed_labels = ['0-0.5', '0.5-2', '2-5', '5-8', '8+']
+    speed_colors = ['#dbeafe', '#93c5fd', '#60a5fa', '#2563eb', '#1e3a8a']
+
+    direction_bin = pd.cut(
+        working['wind_dir_last'],
+        bins=direction_edges,
+        right=False,
+        include_lowest=True,
+        labels=False,
+    ).astype(int)
+    speed_band = pd.cut(
+        working['wind_speed_last'],
+        bins=speed_edges,
+        right=False,
+        include_lowest=True,
+        labels=speed_labels,
+    )
+
+    rose_counts = (
+        pd.DataFrame({'direction_bin': direction_bin, 'speed_band': speed_band})
+        .dropna(subset=['speed_band'])
+        .groupby(['direction_bin', 'speed_band'], observed=False)
+        .size()
+        .unstack(fill_value=0)
+        .reindex(index=range(len(direction_labels)), columns=speed_labels, fill_value=0)
+    )
+    total_count = int(rose_counts.to_numpy().sum())
+    if total_count == 0:
+        raise ValueError('No valid wind speed rows available for wind rose plotting')
+
+    rose_percent = rose_counts / total_count * 100.0
+
+    theta = np.deg2rad(np.arange(0.0, 360.0, 360.0 / len(direction_labels)))
+    width = np.deg2rad(360.0 / len(direction_labels)) * 0.9
+
+    fig, ax = plt.subplots(figsize=(7.2, 7.2), subplot_kw={'projection': 'polar'})
+    ax.set_theta_zero_location('N')
+    ax.set_theta_direction(-1)
+
+    bottom = np.zeros(len(direction_labels), dtype=float)
+    for speed_label, color in zip(speed_labels, speed_colors):
+        values = rose_percent[speed_label].to_numpy(dtype=float)
+        ax.bar(
+            theta,
+            values,
+            width=width,
+            bottom=bottom,
+            color=color,
+            edgecolor='white',
+            linewidth=0.8,
+            label=f'{speed_label} m/s',
+        )
+        bottom += values
+
+    radius_top = max(5.0, np.ceil(bottom.max() / 5.0) * 5.0)
+    radius_ticks = np.linspace(radius_top / 4.0, radius_top, 4)
+    ax.set_ylim(0.0, radius_top)
+    ax.set_yticks(radius_ticks)
+    ax.set_yticklabels([f'{tick:.0f}%' for tick in radius_ticks])
+    ax.set_xticks(theta)
+    ax.set_xticklabels(direction_labels)
+    ax.set_title('Season Wind Rose', va='bottom')
+    ax.legend(loc='upper left', bbox_to_anchor=(1.02, 1.08), title='Wind speed')
+
+    output_path = Path(output_path)
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    fig.tight_layout()
+    fig.savefig(output_path, dpi=150, bbox_inches='tight')
+    plt.close(fig)
+
+    rose_export = rose_percent.reset_index(names='direction_bin')
+    rose_export.insert(1, 'direction_label', direction_labels)
+    return rose_export

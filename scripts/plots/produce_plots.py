@@ -9,19 +9,24 @@ if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
 from src.common import artifact_path, parse_config_datetime
-from src.data_loading.weather import WEATHER_MEASUREMENT_COLUMNS, load_weather_hourly_averages
+from src.data_loading.weather import WEATHER_MEASUREMENT_COLUMNS, load_all_weather, load_weather_hourly_averages
 from src.plotting import (
     MAAD_METRIC_COLUMNS,
     MAAD_METRIC_LABELS,
     STAGED_COVERAGE_SERIES,
     count_recorded_minutes_by_hour,
     count_staged_unique_start_times_by_hour,
+    load_chick_jump_symbols,
     load_ecological_event_symbols,
     load_maad_hourly_averages,
     load_microphone_ledges,
+    load_microphone_ledge_stations,
     maad_metric_colormap,
+    plot_season_wind_rose,
+    plot_two_panel_maad_heatmap,
     plot_weather_hourly_average_heatmaps,
     plot_season_heatmap,
+    staged_coverage_colormap,
 )
 
 
@@ -32,6 +37,8 @@ MICROPHONE_CONFIG_PATH = REPO_ROOT / 'config/microphone_config.json'
 MAIN_CONFIG_PATH = REPO_ROOT / 'config/config.yaml'
 DATA_RELEASE_CONFIG_PATH = REPO_ROOT / 'config/data_release.yaml'
 DEFAULT_OUTPUT_DIR = artifact_path('plots.output_dir')
+JOINT_MAAD_START_DATE = '2025-07-01'
+JOINT_MAAD_END_DATE = '2025-07-16'
 
 
 def read_yaml(path):
@@ -72,6 +79,7 @@ def ecological_events_path(staged_files_dir):
 def produce_staged_coverage_plots(staged_files_dir, output_dir, plot_ecological_events=True):
     hourly_counts_by_series, skipped_files = count_staged_unique_start_times_by_hour(staged_files_dir)
     events_path = ecological_events_path(staged_files_dir) if plot_ecological_events else None
+    coverage_cmap, coverage_norm, coverage_ticks = staged_coverage_colormap()
 
     for series_key, (hourly_counts_df, season_start, season_end) in hourly_counts_by_series.items():
         hourly_symbols_df = None
@@ -85,7 +93,9 @@ def produce_staged_coverage_plots(staged_files_dir, output_dir, plot_ecological_
             season_end=season_end,
             output_path=output_path,
             hourly_symbols_df=hourly_symbols_df,
-            cmap='Greens',
+            cmap=coverage_cmap,
+            norm=coverage_norm,
+            colorbar_ticks=coverage_ticks,
             title=STAGED_COVERAGE_SERIES[series_key]['title'],
             colorbar_label='Unique file start times per hour',
         )
@@ -95,7 +105,11 @@ def produce_staged_coverage_plots(staged_files_dir, output_dir, plot_ecological_
         print(f'Staged coverage skipped files without parseable timestamps: {len(skipped_files)}')
 
 
-def produce_weather_plots(weather_dir, start_time, end_time, output_dir):
+def staged_weather_dir(staged_files_dir):
+    return staged_files_dir / 'main_data' / 'data' / 'weather'
+
+
+def produce_weather_plots(weather_dir, start_time, end_time, output_dir, raw_weather_dir=None):
     hourly_weather_df, season_start, season_end = load_weather_hourly_averages(
         weather_dir,
         start_time=start_time,
@@ -109,6 +123,17 @@ def produce_weather_plots(weather_dir, start_time, end_time, output_dir):
         output_dir / 'weather',
         measurement_columns=WEATHER_MEASUREMENT_COLUMNS,
     )
+    if raw_weather_dir is not None:
+        raw_weather_df = load_all_weather(raw_weather_dir)
+        raw_weather_df = raw_weather_df[
+            (raw_weather_df['timestamp'] >= start_time)
+            & (raw_weather_df['timestamp'] <= end_time)
+        ]
+        wind_rose_path = output_dir / 'weather' / 'wind_rose.png'
+        plot_season_wind_rose(raw_weather_df, wind_rose_path)
+        output_paths.append(wind_rose_path)
+    else:
+        print('Skipped wind rose: provide --weather-dir or --staged-files-dir')
 
     for output_path in output_paths:
         print(f'Wrote {output_path}')
@@ -152,7 +177,9 @@ def main():
                 print(f'{media_type.title()} skipped files without parseable timestamps: {len(skipped_files)}')
 
     if not args.no_weather:
-        weather_dir = args.weather_dir or Path(main_config['weather']['weather_root'])
+        staged_raw_weather_dir = staged_weather_dir(args.staged_files_dir) if args.staged_files_dir else None
+        weather_dir = args.weather_dir or staged_raw_weather_dir or Path(main_config['weather']['weather_root'])
+        raw_weather_dir = args.weather_dir or staged_raw_weather_dir
         weather_start_date = args.weather_start_date or data_release_config['main_data']['weather']['start_date']
         weather_end_date = args.weather_end_date or data_release_config['main_data']['weather']['end_date']
         weather_start_time = parse_config_datetime(weather_start_date)
@@ -162,28 +189,65 @@ def main():
             weather_start_time,
             weather_end_time,
             args.output_dir,
+            raw_weather_dir=raw_weather_dir,
         )
         print(f'Weather hourly measurements: {len(weather_hourly_df)}')
 
     if not args.skip_maad:
         ledges_by_channel = load_microphone_ledges(args.microphone_config)
+        channels_by_ledge = {ledge: channel for channel, ledge in ledges_by_channel.items()}
+        stations_by_ledge = load_microphone_ledge_stations(args.microphone_config)
+        maad_events_path = ecological_events_path(args.staged_files_dir) if args.staged_files_dir and not args.no_ecological_events else None
         maad_hourly_df, season_start, season_end = load_maad_hourly_averages(args.maad_analysis)
+        joint_start = parse_config_datetime(JOINT_MAAD_START_DATE)
+        joint_end = parse_config_datetime(JOINT_MAAD_END_DATE, is_end=True)
 
         for metric_column in MAAD_METRIC_COLUMNS:
             for channel, ledge in ledges_by_channel.items():
                 channel_df = maad_hourly_df[maad_hourly_df['channel'] == channel][['date', 'hour', metric_column]]
                 channel_df = channel_df.rename(columns={metric_column: 'count'})
+                chick_jump_symbols_df = None
+                if maad_events_path:
+                    chick_jump_symbols_df = load_chick_jump_symbols(
+                        maad_events_path,
+                        stations_by_ledge[ledge],
+                        season_start,
+                        season_end,
+                    )
                 output_path = args.output_dir / 'maad' / metric_column / f'{ledge}.png'
                 plot_season_heatmap(
                     hourly_counts_df=channel_df,
                     season_start=season_start,
                     season_end=season_end,
                     output_path=output_path,
+                    hourly_symbols_df=chick_jump_symbols_df,
+                    show_symbol_legend=False,
                     cmap=maad_metric_colormap(metric_column),
                     title=f'{ledge} {metric_column}',
                     colorbar_label=MAAD_METRIC_LABELS.get(metric_column, f'Mean {metric_column}'),
                 )
                 print(f'Wrote {output_path}')
+
+            chick_jump_symbols_by_ledge = {}
+            if maad_events_path:
+                for ledge in ['TRI7C', 'ROST2']:
+                    chick_jump_symbols_by_ledge[ledge] = load_chick_jump_symbols(
+                        maad_events_path,
+                        stations_by_ledge[ledge],
+                        joint_start,
+                        joint_end,
+                    )
+            output_path = args.output_dir / 'maad_joint' / f'{metric_column}_TRI7C_ROST2.png'
+            plot_two_panel_maad_heatmap(
+                maad_hourly_df=maad_hourly_df,
+                ledge_channels=channels_by_ledge,
+                metric_column=metric_column,
+                season_start=joint_start,
+                season_end=joint_end,
+                output_path=output_path,
+                chick_jump_symbols_by_ledge=chick_jump_symbols_by_ledge,
+            )
+            print(f'Wrote {output_path}')
 
     if args.staged_files_dir:
         produce_staged_coverage_plots(
