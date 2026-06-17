@@ -46,10 +46,12 @@ def read_yaml(path):
         return yaml.safe_load(f)
 
 
-def produce_plot(manifest_path, media_type, output_path):
+def produce_plot(manifest_path, media_type, output_path, start_time=None, end_time=None):
     hourly_counts_df, season_start, season_end, skipped_files = count_recorded_minutes_by_hour(
         manifest_path,
         media_type,
+        start_time=start_time,
+        end_time=end_time,
     )
 
     plot_season_heatmap(
@@ -150,6 +152,8 @@ def main():
     parser.add_argument('--weather-dir', type=Path)
     parser.add_argument('--weather-start-date')
     parser.add_argument('--weather-end-date')
+    parser.add_argument('--coverage-start-date', help='Start date/time for valid audio/video coverage plots.')
+    parser.add_argument('--coverage-end-date', help='End date/time for valid audio/video coverage plots.')
     parser.add_argument('--skip-audio-video', action='store_true')
     parser.add_argument('--skip-maad', action='store_true')
     parser.add_argument('--no-weather', action='store_true')
@@ -161,6 +165,10 @@ def main():
     args.output_dir.mkdir(parents=True, exist_ok=True)
     main_config = read_yaml(MAIN_CONFIG_PATH)
     data_release_config = read_yaml(DATA_RELEASE_CONFIG_PATH)
+    coverage_start_date = args.coverage_start_date or data_release_config['main_data']['audio']['start_date']
+    coverage_end_date = args.coverage_end_date or data_release_config['main_data']['audio']['end_date']
+    coverage_start_time = parse_config_datetime(coverage_start_date)
+    coverage_end_time = parse_config_datetime(coverage_end_date, is_end=True)
 
     plot_specs = [
         ('audio', args.audio_manifest, args.output_dir / 'valid_audio_hourly_counts_heatmap.png'),
@@ -169,7 +177,13 @@ def main():
 
     if not args.skip_audio_video:
         for media_type, manifest_path, output_path in plot_specs:
-            hourly_counts_df, skipped_files = produce_plot(manifest_path, media_type, output_path)
+            hourly_counts_df, skipped_files = produce_plot(
+                manifest_path,
+                media_type,
+                output_path,
+                start_time=coverage_start_time,
+                end_time=coverage_end_time,
+            )
             total_recorded_minutes = int(hourly_counts_df['count'].sum())
             print(f'Wrote {output_path}')
             print(f'{media_type.title()} recorded minutes: {total_recorded_minutes}')

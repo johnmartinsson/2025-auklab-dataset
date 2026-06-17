@@ -11,7 +11,7 @@ REPO_ROOT = next(parent for parent in Path(__file__).resolve().parents if (paren
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from src.common import artifact_path, parse_file_location_id, parse_file_start_time
+from src.common import artifact_path, media_file_start_time, parse_file_location_id
 
 
 VALID_VIDEO_FILES_PATH = artifact_path('file_validity.valid_video_files')
@@ -54,7 +54,7 @@ def load_invalid_rows(path):
 
 
 def row_start_time(row):
-    return parse_file_start_time(row['file_path'])
+    return media_file_start_time(row['file_path'], 'video')
 
 
 def in_date_range(start_time, start_date, end_date):

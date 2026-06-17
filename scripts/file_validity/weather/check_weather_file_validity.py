@@ -1,3 +1,4 @@
+import argparse
 import glob
 import os
 import sqlite3
@@ -11,7 +12,7 @@ REPO_ROOT = next(parent for parent in Path(__file__).resolve().parents if (paren
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from src.common import artifact_path
+from src.common import artifact_path, filter_files_by_time_window, parse_config_datetime
 
 
 RECORD_COUNT_TOLERANCE = 200
@@ -52,14 +53,44 @@ def write_weather_files(valid_files, invalid_files):
             f.write(file_path + ' | ' + '; '.join(reasons) + '\n')
 
 
+def parse_date_window(args):
+    start_time = parse_config_datetime(args.start_date) if args.start_date else None
+    end_time = parse_config_datetime(args.end_date, is_end=True) if args.end_date else None
+    return start_time, end_time
+
+
+def date_filter_enabled(start_time, end_time):
+    return start_time is not None or end_time is not None
+
+
 def main():
+    parser = argparse.ArgumentParser(description='Check weather file validity.')
+    parser.add_argument('--start-date', help='Only validate weather files whose date is on or after this date.')
+    parser.add_argument('--end-date', help='Only validate weather files whose date is on or before this date.')
+    args = parser.parse_args()
+    start_time, end_time = parse_date_window(args)
+
     with open('config/config.yaml', 'r') as f:
         config = yaml.safe_load(f)
         weather_root = config['weather']['weather_root']
 
     print(f"Weather root directory: {weather_root}")
+    if date_filter_enabled(start_time, end_time):
+        print(f"Date window: {start_time} to {end_time}")
 
     db_files = sorted(glob.glob(os.path.join(weather_root, "**", "*_weatherlink.db"), recursive=True))
+    if date_filter_enabled(start_time, end_time):
+        db_files, skipped_without_timestamp, skipped_outside_window = filter_files_by_time_window(
+            db_files,
+            'weather',
+            start_time=start_time,
+            end_time=end_time,
+        )
+        if skipped_without_timestamp:
+            print(f"Skipped weather files without parseable dates: {len(skipped_without_timestamp)}")
+        if skipped_outside_window:
+            print(f"Skipped weather files outside date window: {len(skipped_outside_window)}")
+
     if not db_files:
         raise FileNotFoundError(f"No *_weatherlink.db files found under {weather_root}")
 

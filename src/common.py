@@ -46,6 +46,55 @@ def parse_file_start_time(file_path):
 	return None
 
 
+def parse_weather_file_start_time(file_path):
+	date_text = os.path.basename(file_path).split('_', 1)[0]
+	try:
+		return datetime.strptime(date_text, '%Y%m%d')
+	except ValueError:
+		return None
+
+
+def media_file_start_time(file_path, media_type, round_start=True):
+	if media_type in {'audio', 'video'}:
+		start_time = parse_file_start_time(file_path)
+		if start_time is not None and round_start:
+			start_time = round_to_nearest_minute(start_time)
+		return start_time
+	if media_type == 'weather':
+		return parse_weather_file_start_time(file_path)
+	raise ValueError(f'Unknown media type: {media_type}')
+
+
+def file_in_time_window(file_path, media_type, start_time=None, end_time=None, round_start=True):
+	file_start_time = media_file_start_time(file_path, media_type, round_start=round_start)
+	if file_start_time is None:
+		return False
+	if start_time is not None and file_start_time < start_time:
+		return False
+	if end_time is not None and file_start_time > end_time:
+		return False
+	return True
+
+
+def filter_files_by_time_window(file_paths, media_type, start_time=None, end_time=None, round_start=True):
+	included = []
+	skipped_without_timestamp = []
+	skipped_outside_window = []
+	for file_path in file_paths:
+		file_start_time = media_file_start_time(file_path, media_type, round_start=round_start)
+		if file_start_time is None:
+			skipped_without_timestamp.append(file_path)
+			continue
+		if start_time is not None and file_start_time < start_time:
+			skipped_outside_window.append(file_path)
+			continue
+		if end_time is not None and file_start_time > end_time:
+			skipped_outside_window.append(file_path)
+			continue
+		included.append(file_path)
+	return included, skipped_without_timestamp, skipped_outside_window
+
+
 def load_line_list(path):
 	with open(path, 'r') as f:
 		return [line.strip() for line in f if line.strip()]

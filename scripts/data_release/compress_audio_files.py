@@ -10,7 +10,7 @@ REPO_ROOT = next(parent for parent in Path(__file__).resolve().parents if (paren
 if str(REPO_ROOT) not in sys.path:
 	sys.path.insert(0, str(REPO_ROOT))
 
-from src.common import artifact_path, load_line_list, parse_config_datetime, parse_file_start_time
+from src.common import artifact_path, load_line_list, media_file_start_time, parse_config_datetime
 
 
 VALID_AUDIO_FILES_PATH = artifact_path('file_validity.valid_audio_files')
@@ -42,7 +42,7 @@ def selected_audio_files(start_date=None, end_date=None, file_paths=None):
 
 	selected_paths = []
 	for input_file_path in load_line_list(VALID_AUDIO_FILES_PATH):
-		start_time = parse_file_start_time(input_file_path)
+		start_time = media_file_start_time(input_file_path, 'audio')
 		if start_time is None:
 			continue
 		if start_date is not None and start_time < start_date:

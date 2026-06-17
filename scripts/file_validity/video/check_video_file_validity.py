@@ -1,3 +1,4 @@
+import argparse
 from collections import Counter
 import json
 import os
@@ -13,7 +14,7 @@ REPO_ROOT = next(parent for parent in Path(__file__).resolve().parents if (paren
 if str(REPO_ROOT) not in sys.path:
 	sys.path.insert(0, str(REPO_ROOT))
 
-from src.common import artifact_path
+from src.common import artifact_path, media_file_start_time, parse_config_datetime
 
 
 DEBUG_MAX_FILE_PASSES = None  # set to None to scan all directories
@@ -153,18 +154,52 @@ def summarize_reason(reason):
 	return reason.split(':', 1)[0]
 
 
+def parse_date_window(args):
+	start_time = parse_config_datetime(args.start_date) if args.start_date else None
+	end_time = parse_config_datetime(args.end_date, is_end=True) if args.end_date else None
+	return start_time, end_time
+
+
+def date_filter_enabled(start_time, end_time):
+	return start_time is not None or end_time is not None
+
+
+def should_check_video_file(file_path, start_time, end_time):
+	if not date_filter_enabled(start_time, end_time):
+		return True, None
+
+	file_start_time = media_file_start_time(file_path, 'video')
+	if file_start_time is None:
+		return False, 'no timestamp'
+	if start_time is not None and file_start_time < start_time:
+		return False, 'outside date window'
+	if end_time is not None and file_start_time > end_time:
+		return False, 'outside date window'
+	return True, None
+
+
 def main():
+	parser = argparse.ArgumentParser(description='Check video file validity.')
+	parser.add_argument('--start-date', help='Only validate files whose rounded start time is on or after this date/time.')
+	parser.add_argument('--end-date', help='Only validate files whose rounded start time is on or before this date/time.')
+	args = parser.parse_args()
+	start_time, end_time = parse_date_window(args)
+
 	with open('config/config.yaml', 'r') as f:
 		config = yaml.safe_load(f)
 		video_config = config['video']
 		video_root = video_config['video_root']
 
 	print(f"Video root directory: {video_root}")
+	if date_filter_enabled(start_time, end_time):
+		print(f"Date window: {start_time} to {end_time}")
 
 	valid_files = []
 	invalid_files = []
 	debug_summaries = []
 	file_passes = 0
+	skipped_without_timestamp = 0
+	skipped_outside_window = 0
 
 	for root, dirs, files in os.walk(video_root):
 		if not files:
@@ -172,9 +207,19 @@ def main():
 
 		file_passes += 1
 		valid_in_directory = 0
+		checked_in_directory = 0
 		invalid_reasons_in_directory = Counter()
 		for file in tqdm.tqdm(files, desc=f"Processing files in {root}"):
 			file_path = os.path.join(root, file)
+			should_check, skip_reason = should_check_video_file(file_path, start_time, end_time)
+			if not should_check:
+				if skip_reason == 'no timestamp':
+					skipped_without_timestamp += 1
+				else:
+					skipped_outside_window += 1
+				continue
+
+			checked_in_directory += 1
 			result = check_video_file_validity(file_path, video_config)
 			if result['valid']:
 				valid_files.append(file_path)
@@ -185,11 +230,11 @@ def main():
 
 		debug_summaries.append({
 			'root': root,
-			'total': len(files),
+			'total': checked_in_directory,
 			'valid': valid_in_directory,
 			'reasons': invalid_reasons_in_directory,
 		})
-		print(f"{root}: {valid_in_directory} valid out of {len(files)} files")
+		print(f"{root}: {valid_in_directory} valid out of {checked_in_directory} checked files")
 
 		if DEBUG_MAX_FILE_PASSES is not None and file_passes >= DEBUG_MAX_FILE_PASSES:
 			print(f"Debug mode: stopping after {DEBUG_MAX_FILE_PASSES} file passes")
@@ -200,6 +245,10 @@ def main():
 
 	print(f"Valid files: {len(valid_files)}")
 	print(f"Invalid files: {len(invalid_files)}")
+	if skipped_without_timestamp:
+		print(f"Skipped files without parseable timestamps: {skipped_without_timestamp}")
+	if skipped_outside_window:
+		print(f"Skipped files outside date window: {skipped_outside_window}")
 	print(f"Wrote {VALID_VIDEO_FILES_PATH}, {INVALID_VIDEO_FILES_PATH}, and {DEBUG_SUMMARY_PATH}")
 
 

@@ -1,8 +1,7 @@
 import argparse
-import os
 import random
 import sys
-from datetime import datetime, timedelta
+from datetime import timedelta
 from pathlib import Path
 
 import yaml
@@ -11,7 +10,7 @@ REPO_ROOT = next(parent for parent in Path(__file__).resolve().parents if (paren
 if str(REPO_ROOT) not in sys.path:
 	sys.path.insert(0, str(REPO_ROOT))
 
-from src.common import artifact_path, bytes_to_gb, file_contains_event, get_event_times_by_station, load_identifier_station_map, load_line_list, make_file_manifest_row, round_to_nearest_minute, parse_config_datetime, parse_file_location_id, parse_file_start_time, sum_file_size_bytes, write_manifest
+from src.common import artifact_path, bytes_to_gb, file_contains_event, get_event_times_by_station, load_identifier_station_map, load_line_list, make_file_manifest_row, media_file_start_time, parse_config_datetime, parse_file_location_id, sum_file_size_bytes, write_manifest
 from src.data_loading.auklab_db import load_station_events
 
 
@@ -55,18 +54,13 @@ def get_weather_date_range(config):
 	)
 
 
-def parse_weather_file_start_time(file_path):
-	date_text = os.path.basename(file_path).split('_', 1)[0]
-	return datetime.strptime(date_text, '%Y%m%d')
-
-
 def build_audio_manifest(config, compressed_audio=False):
 	start_date, end_date = get_audio_date_range(config)
 	audio_files_path = VALID_COMPRESSED_AUDIO_FILES_PATH if compressed_audio else VALID_AUDIO_FILES_PATH
 	manifest_rows = []
 
 	for file_path in load_line_list(audio_files_path):
-		start_time = parse_file_start_time(file_path)
+		start_time = media_file_start_time(file_path, 'audio')
 		if start_time is None or start_time < start_date or start_time > end_date:
 			continue
 
@@ -84,8 +78,8 @@ def build_weather_manifest(config):
 	manifest_rows = []
 
 	for file_path in load_line_list(VALID_WEATHER_FILES_PATH):
-		start_time = parse_weather_file_start_time(file_path)
-		if start_time < start_date or start_time > end_date:
+		start_time = media_file_start_time(file_path, 'weather')
+		if start_time is None or start_time < start_date or start_time > end_date:
 			continue
 
 		manifest_rows.append(make_file_manifest_row(file_path, start_time))
@@ -110,21 +104,17 @@ def build_video_manifest(release_config, db_path, estimated_compressed_audio_siz
 	event_window_start_times = set()
 
 	for file_path in load_line_list(VALID_VIDEO_FILES_PATH):
-		start_time = parse_file_start_time(file_path)
-		if start_time is None:
-			continue
-
-		rounded_start_time = round_to_nearest_minute(start_time)
-		if rounded_start_time < start_date or rounded_start_time > end_date:
+		start_time = media_file_start_time(file_path, 'video')
+		if start_time is None or start_time < start_date or start_time > end_date:
 			continue
 
 		station_name = identifier_station_map.get(parse_file_location_id(file_path))
 		if not station_name:
 			continue
 
-		video_files_by_start_time.setdefault(rounded_start_time, []).append(file_path)
-		if file_contains_event(rounded_start_time, event_times_by_station.get(station_name, []), VIDEO_FILE_DURATION):
-			event_window_start_times.add(rounded_start_time)
+		video_files_by_start_time.setdefault(start_time, []).append(file_path)
+		if file_contains_event(start_time, event_times_by_station.get(station_name, []), VIDEO_FILE_DURATION):
+			event_window_start_times.add(start_time)
 
 	selected_start_times = set(event_window_start_times)
 	event_manifest_rows = [

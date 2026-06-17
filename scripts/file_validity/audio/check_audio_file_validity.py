@@ -13,7 +13,7 @@ REPO_ROOT = next(parent for parent in Path(__file__).resolve().parents if (paren
 if str(REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(REPO_ROOT))
 
-from src.common import artifact_path, load_line_list
+from src.common import artifact_path, filter_files_by_time_window, load_line_list, media_file_start_time, parse_config_datetime
 
 VALID_AUDIO_FILES_PATH = artifact_path('file_validity.valid_audio_files')
 INVALID_AUDIO_FILES_PATH = artifact_path('file_validity.invalid_audio_files')
@@ -214,16 +214,59 @@ def load_config():
         release_config = yaml.safe_load(f)
     return main_config, release_config
 
-def check_original_audio_files(audio_config):
+def parse_date_window(args):
+    start_time = parse_config_datetime(args.start_date) if args.start_date else None
+    end_time = parse_config_datetime(args.end_date, is_end=True) if args.end_date else None
+    return start_time, end_time
+
+
+def date_filter_enabled(start_time, end_time):
+    return start_time is not None or end_time is not None
+
+
+def should_check_audio_file(file_path, start_time, end_time):
+    if not date_filter_enabled(start_time, end_time):
+        return True, None
+
+    file_start_time = media_file_start_time(file_path, 'audio')
+    if file_start_time is None:
+        return False, 'no timestamp'
+    if start_time is not None and file_start_time < start_time:
+        return False, 'outside date window'
+    if end_time is not None and file_start_time > end_time:
+        return False, 'outside date window'
+    return True, None
+
+
+def print_skipped_counts(skipped_without_timestamp, skipped_outside_window):
+    if skipped_without_timestamp:
+        print(f"Skipped files without parseable timestamps: {skipped_without_timestamp}")
+    if skipped_outside_window:
+        print(f"Skipped files outside date window: {skipped_outside_window}")
+
+
+def check_original_audio_files(audio_config, start_time=None, end_time=None):
     audio_root = audio_config['audio_root']
     print(f"Audio root directory: {audio_root}")
+    if date_filter_enabled(start_time, end_time):
+        print(f"Date window: {start_time} to {end_time}")
 
     valid_files = []
     invalid_files = []
+    skipped_without_timestamp = 0
+    skipped_outside_window = 0
 
     for root, dirs, files in os.walk(audio_root):
         for file_name in tqdm.tqdm(files, desc=f"Processing files in {root}"):
             file_path = os.path.join(root, file_name)
+            should_check, skip_reason = should_check_audio_file(file_path, start_time, end_time)
+            if not should_check:
+                if skip_reason == 'no timestamp':
+                    skipped_without_timestamp += 1
+                else:
+                    skipped_outside_window += 1
+                continue
+
             result = check_original_audio_file_validity(file_path, audio_config)
             if result['valid']:
                 valid_files.append(file_path)
@@ -234,10 +277,22 @@ def check_original_audio_files(audio_config):
 
     print(f"Valid files: {len(valid_files)}")
     print(f"Invalid files: {len(invalid_files)}")
+    print_skipped_counts(skipped_without_timestamp, skipped_outside_window)
     print(f"Wrote {VALID_AUDIO_FILES_PATH} and {INVALID_AUDIO_FILES_PATH}")
 
-def check_compressed_audio_files(audio_config, compression_config):
+def check_compressed_audio_files(audio_config, compression_config, start_time=None, end_time=None):
     compressed_files = load_line_list(COMPRESSED_AUDIO_FILES_PATH)
+    skipped_without_timestamp = []
+    skipped_outside_window = []
+    if date_filter_enabled(start_time, end_time):
+        print(f"Date window: {start_time} to {end_time}")
+        compressed_files, skipped_without_timestamp, skipped_outside_window = filter_files_by_time_window(
+            compressed_files,
+            'audio',
+            start_time=start_time,
+            end_time=end_time,
+        )
+
     source_stems = valid_source_stems()
     valid_files = []
     invalid_files = []
@@ -254,21 +309,25 @@ def check_compressed_audio_files(audio_config, compression_config):
     print(f"Compressed files: {len(compressed_files)}")
     print(f"Valid compressed files: {len(valid_files)}")
     print(f"Invalid compressed files: {len(invalid_files)}")
+    print_skipped_counts(len(skipped_without_timestamp), len(skipped_outside_window))
     print(f"Wrote {VALID_COMPRESSED_AUDIO_FILES_PATH} and {INVALID_COMPRESSED_AUDIO_FILES_PATH}")
 
 def main():
     parser = argparse.ArgumentParser(description='Check audio file validity.')
     parser.add_argument('--mode', choices=['original', 'compressed'], default='original')
+    parser.add_argument('--start-date', help='Only validate files whose rounded start time is on or after this date/time.')
+    parser.add_argument('--end-date', help='Only validate files whose rounded start time is on or before this date/time.')
     args = parser.parse_args()
 
     main_config, release_config = load_config()
     audio_config = main_config['audio']
     compression_config = release_config['main_data']['audio']['compression']
+    start_time, end_time = parse_date_window(args)
 
     if args.mode == 'original':
-        check_original_audio_files(audio_config)
+        check_original_audio_files(audio_config, start_time, end_time)
     else:
-        check_compressed_audio_files(audio_config, compression_config)
+        check_compressed_audio_files(audio_config, compression_config, start_time, end_time)
 
 if __name__ == "__main__":
     main()

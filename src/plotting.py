@@ -7,7 +7,7 @@ from matplotlib.colors import BoundaryNorm, LinearSegmentedColormap, ListedColor
 from datetime import timedelta
 from pathlib import Path
 
-from src.common import load_line_list, round_to_nearest_minute, parse_file_start_time
+from src.common import load_line_list, media_file_start_time
 
 
 TEN_MINUTE_DURATION = timedelta(minutes=10)
@@ -92,35 +92,42 @@ def file_duration(file_path, media_type):
     raise ValueError(f'Unknown media type: {media_type}')
 
 
-def count_recorded_minutes_by_hour(manifest_path, media_type):
+def count_recorded_minutes_by_hour(manifest_path, media_type, start_time=None, end_time=None):
     hourly_counts = {}
-    observed_start_times = []
-    observed_end_times = []
+    observed_minute_times = []
     skipped_files = []
+    coverage_start_time = start_time
+    coverage_end_time = end_time
 
     for file_path in load_line_list(manifest_path):
-        start_time = parse_file_start_time(file_path)
-        if start_time is None:
+        file_start_time = media_file_start_time(file_path, media_type)
+        if file_start_time is None:
             skipped_files.append(file_path)
             continue
 
-        start_time = round_to_nearest_minute(start_time)
         duration = file_duration(file_path, media_type)
         minute_count = int(duration.total_seconds() // 60)
 
-        observed_start_times.append(start_time)
-        observed_end_times.append(start_time + timedelta(minutes=minute_count - 1))
-
         for minute_offset in range(minute_count):
-            minute_time = start_time + timedelta(minutes=minute_offset)
+            minute_time = file_start_time + timedelta(minutes=minute_offset)
+            if coverage_start_time is not None and minute_time < coverage_start_time:
+                continue
+            if coverage_end_time is not None and minute_time > coverage_end_time:
+                continue
+
             count_key = (minute_time.date(), minute_time.hour)
             hourly_counts[count_key] = hourly_counts.get(count_key, 0) + 1
+            observed_minute_times.append(minute_time)
 
-    if not observed_start_times:
+    if coverage_start_time is not None and coverage_end_time is not None:
+        season_start = pd.Timestamp(coverage_start_time).normalize()
+        season_end = pd.Timestamp(coverage_end_time).normalize()
+    elif observed_minute_times:
+        season_start = pd.Timestamp(min(observed_minute_times)).normalize()
+        season_end = pd.Timestamp(max(observed_minute_times)).normalize()
+    else:
         raise ValueError(f'No parseable file start times found in {manifest_path}')
 
-    season_start = pd.Timestamp(min(observed_start_times)).normalize()
-    season_end = pd.Timestamp(max(observed_end_times)).normalize()
     days = pd.date_range(season_start, season_end, freq='D')
 
     hourly_counts_df = pd.DataFrame(
@@ -148,6 +155,13 @@ def staged_coverage_series_key(file_path):
             return series_key
 
     return None
+
+
+def staged_coverage_media_type(series_key):
+    extension = STAGED_COVERAGE_SERIES[series_key]['extension']
+    if extension == '.mkv':
+        return 'video'
+    return 'audio'
 
 
 def hourly_counts_from_start_times(start_times):
@@ -187,12 +201,12 @@ def count_staged_unique_start_times_by_hour(staged_dir):
         if series_key is None:
             continue
 
-        start_time = parse_file_start_time(file_path)
+        start_time = media_file_start_time(file_path, staged_coverage_media_type(series_key))
         if start_time is None:
             skipped_files.append(file_path)
             continue
 
-        start_times_by_series[series_key].add(round_to_nearest_minute(start_time))
+        start_times_by_series[series_key].add(start_time)
 
     hourly_counts_by_series = {}
     for series_key, start_times in start_times_by_series.items():
