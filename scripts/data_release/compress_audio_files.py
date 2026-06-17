@@ -10,13 +10,12 @@ REPO_ROOT = next(parent for parent in Path(__file__).resolve().parents if (paren
 if str(REPO_ROOT) not in sys.path:
 	sys.path.insert(0, str(REPO_ROOT))
 
-from src.common import artifact_path, load_line_list, make_file_manifest_row, parse_config_datetime, parse_file_start_time, write_manifest
+from src.common import artifact_path, load_line_list, parse_config_datetime, parse_file_start_time
 
 
 VALID_AUDIO_FILES_PATH = artifact_path('file_validity.valid_audio_files')
-VALID_COMPRESSED_AUDIO_FILES_PATH = artifact_path('file_validity.valid_compressed_audio_files')
+COMPRESSED_AUDIO_FILES_PATH = artifact_path('file_validity.compressed_audio_files')
 DATA_RELEASE_CONFIG_PATH = 'config/data_release.yaml'
-COMPRESSED_AUDIO_MANIFEST_PATH = artifact_path('release_manifests.compressed_audio_manifest')
 
 
 def compressed_file_path(input_file_path, output_dir, extension):
@@ -37,13 +36,11 @@ def compress_audio_file(input_file_path, output_file_path, ffmpeg_args):
 	subprocess.run(command, check=True)
 
 
-def compress_valid_audio_files(output_dir, config, start_date=None, end_date=None):
-	os.makedirs(output_dir, exist_ok=True)
-	compression_config = config['main_data']['audio']['compression']
-	extension = compression_config['extension']
-	ffmpeg_args = compression_config['ffmpeg_args']
-	manifest_rows = []
+def selected_audio_files(start_date=None, end_date=None, file_paths=None):
+	if file_paths:
+		return file_paths
 
+	selected_paths = []
 	for input_file_path in load_line_list(VALID_AUDIO_FILES_PATH):
 		start_time = parse_file_start_time(input_file_path)
 		if start_time is None:
@@ -52,18 +49,30 @@ def compress_valid_audio_files(output_dir, config, start_date=None, end_date=Non
 			continue
 		if end_date is not None and start_time > end_date:
 			continue
+		selected_paths.append(input_file_path)
 
+	return selected_paths
+
+
+def compress_valid_audio_files(output_dir, config, start_date=None, end_date=None, file_paths=None, write_outputs=True):
+	os.makedirs(output_dir, exist_ok=True)
+	compression_config = config['main_data']['audio']['compression']
+	extension = compression_config['extension']
+	ffmpeg_args = compression_config['ffmpeg_args']
+	compressed_files = []
+
+	for input_file_path in selected_audio_files(start_date, end_date, file_paths):
 		output_file_path = compressed_file_path(input_file_path, output_dir, extension)
 		compress_audio_file(input_file_path, output_file_path, ffmpeg_args)
-		manifest_rows.append(make_file_manifest_row(output_file_path, start_time))
+		compressed_files.append(output_file_path)
 
-	write_manifest(COMPRESSED_AUDIO_MANIFEST_PATH, manifest_rows)
-	os.makedirs(os.path.dirname(VALID_COMPRESSED_AUDIO_FILES_PATH), exist_ok=True)
-	with open(VALID_COMPRESSED_AUDIO_FILES_PATH, 'w') as f:
-		for row in manifest_rows:
-			f.write(row['file_path'] + '\n')
+	if write_outputs:
+		os.makedirs(os.path.dirname(COMPRESSED_AUDIO_FILES_PATH), exist_ok=True)
+		with open(COMPRESSED_AUDIO_FILES_PATH, 'w') as f:
+			for file_path in compressed_files:
+				f.write(file_path + '\n')
 
-	return len(manifest_rows)
+	return len(compressed_files)
 
 
 def main():
@@ -71,6 +80,8 @@ def main():
 	parser.add_argument('output_dir')
 	parser.add_argument('--start-date')
 	parser.add_argument('--end-date')
+	parser.add_argument('--file-paths', nargs='+', help='Compress these source WAV files instead of scanning the valid audio index.')
+	parser.add_argument('--no-write-outputs', action='store_true', help='Create compressed files without rewriting generated manifests or valid-file lists.')
 	args = parser.parse_args()
 
 	with open(DATA_RELEASE_CONFIG_PATH, 'r') as f:
@@ -78,10 +89,19 @@ def main():
 
 	start_date = parse_config_datetime(args.start_date) if args.start_date else None
 	end_date = parse_config_datetime(args.end_date, is_end=True) if args.end_date else None
-	file_count = compress_valid_audio_files(args.output_dir, config, start_date, end_date)
+	file_count = compress_valid_audio_files(
+		args.output_dir,
+		config,
+		start_date,
+		end_date,
+		file_paths=args.file_paths,
+		write_outputs=not args.no_write_outputs,
+	)
 	print(f"Compressed audio files: {file_count}")
-	print(f"Wrote {COMPRESSED_AUDIO_MANIFEST_PATH}")
-	print(f"Wrote {VALID_COMPRESSED_AUDIO_FILES_PATH}")
+	if args.no_write_outputs:
+		print("Did not rewrite generated manifests or valid-file lists")
+	else:
+		print(f"Wrote {COMPRESSED_AUDIO_FILES_PATH}")
 
 
 if __name__ == "__main__":

@@ -21,14 +21,23 @@ artifacts:
       path: artefacts/file_validity/audio/invalid_audio_files.txt
       produced_by: scripts/file_validity/audio/check_audio_file_validity.py
       used_by: []
-    valid_compressed_audio_files:
-      path: artefacts/file_validity/audio/valid_compressed_audio_files.txt
+    compressed_audio_files:
+      path: artefacts/file_validity/audio/compressed_audio_files.txt
       produced_by:
         - scripts/data_release/compress_audio_files.py
         - scripts/data_release/build_final_release.py
       used_by:
+        - scripts/file_validity/audio/check_audio_file_validity.py
+    valid_compressed_audio_files:
+      path: artefacts/file_validity/audio/valid_compressed_audio_files.txt
+      produced_by: scripts/file_validity/audio/check_audio_file_validity.py
+      used_by:
         - scripts/data_release/build_main_data_manifest.py
         - scripts/data_release/build_final_release.py
+    invalid_compressed_audio_files:
+      path: artefacts/file_validity/audio/invalid_compressed_audio_files.txt
+      produced_by: scripts/file_validity/audio/check_audio_file_validity.py
+      used_by: []
     valid_video_files:
       path: artefacts/file_validity/video/valid_video_files.txt
       produced_by: scripts/file_validity/video/check_video_file_validity.py
@@ -77,11 +86,6 @@ artifacts:
       used_by:
         - scripts/data_release/export_data.py
         - scripts/data_release/package_data.py
-    compressed_audio_manifest:
-      path: artefacts/release_manifests/compressed_audio_manifest.csv
-      produced_by: scripts/data_release/compress_audio_files.py
-      used_by: []
-
   release_provenence:
     output_dir:
       path: artefacts/release_provenence

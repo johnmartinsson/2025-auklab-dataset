@@ -12,7 +12,7 @@ from src.common import artifact_path
 
 
 DEFAULT_COMPRESSED_AUDIO_ROOT = Path('/media/usb-disk1/auklab_2025_audio_visual_dataset/main_data/data/audio')
-VALID_COMPRESSED_AUDIO_FILES_PATH = artifact_path('file_validity.valid_compressed_audio_files')
+COMPRESSED_AUDIO_FILES_PATH = artifact_path('file_validity.compressed_audio_files')
 
 
 def run_step(command):
@@ -51,7 +51,7 @@ def main():
 	parser.add_argument('--compressed-audio-root', type=Path, default=DEFAULT_COMPRESSED_AUDIO_ROOT)
 	parser.add_argument('--compressed-audio-extension', default='.opus')
 	parser.add_argument('--min-compressed-audio-files', type=int, default=8000)
-	parser.add_argument('--skip-refresh-compressed-list', action='store_true', help='Use the existing valid_compressed_audio_files.txt as-is.')
+	parser.add_argument('--skip-refresh-compressed-list', action='store_true', help='Use the existing compressed_audio_files.txt and valid_compressed_audio_files.txt as-is.')
 	parser.add_argument('--dummy', action='store_true', help='Create empty placeholder files instead of copying real release files.')
 	parser.add_argument('--start-date', help='Override release start date for manifest building.')
 	parser.add_argument('--end-date', help='Override release end date for manifest building.')
@@ -64,10 +64,11 @@ def main():
 	if not args.skip_refresh_compressed_list:
 		refresh_compressed_audio_list(
 			args.compressed_audio_root,
-			VALID_COMPRESSED_AUDIO_FILES_PATH,
+			COMPRESSED_AUDIO_FILES_PATH,
 			args.compressed_audio_extension,
 			args.min_compressed_audio_files,
 		)
+		run_step([python, 'scripts/file_validity/audio/check_audio_file_validity.py', '--mode', 'compressed'])
 
 	date_args = []
 	if args.start_date:
