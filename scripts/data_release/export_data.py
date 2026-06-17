@@ -36,6 +36,18 @@ SELECTED_FIELDS = [
 	'estimated_release_size_bytes',
 ]
 
+PUBLIC_ECOLOGICAL_EVENT_FIELDS = [
+	('PairID', 'pair_id'),
+	('station_id', 'station_id'),
+	('station_name', 'station_name'),
+	('Yr', 'breeding_year'),
+	('EggDate', 'egg_laid_at_utc'),
+	('HatchDate', 'egg_hatched_at_utc'),
+	('ChickGoneDate', 'chick_jumped_at_utc'),
+	('EggLossDate', 'egg_lost_at_utc'),
+	('ChickLossDate', 'chick_lost_at_utc'),
+]
+
 
 def should_report_progress(index, total):
 	if total <= 20:
@@ -119,9 +131,19 @@ def copy_config_files(release_root):
 			shutil.copy2(path, config_output_dir / path.name)
 
 
+def public_ecological_events(events):
+	rename_map = {
+		source: public
+		for source, public in PUBLIC_ECOLOGICAL_EVENT_FIELDS
+		if source in events.columns
+	}
+	public_columns = [public for _, public in PUBLIC_ECOLOGICAL_EVENT_FIELDS]
+	return events.rename(columns=rename_map).reindex(columns=public_columns)
+
+
 def write_ecological_events(release_root, db_path):
 	events = load_station_events(db_path, year=2025)
-	events.to_csv(release_root / 'metadata' / 'ecological_events.csv', index=False)
+	public_ecological_events(events).to_csv(release_root / 'metadata' / 'ecological_events.csv', index=False)
 
 
 def write_selected_file_artifacts(release_name, selected_audio, selected_video, selected_weather):

@@ -266,19 +266,19 @@ Paths in `files.csv` and `SHA256SUMS.txt` are relative to the release root.
 
 ## Ecological Events
 
-`ecological_events.csv` contains 2025 per-station breeding-event metadata exported from the AukLab ecological metadata database. Each row represents a breeding record joined to the station metadata used during release selection.
+`ecological_events.csv` contains 2025 per-station breeding-event metadata exported from the AukLab ecological metadata database. Each row represents a breeding record joined to the station metadata used during release selection. The released file contains only the fields needed to identify stations and event times.
 
 Important fields:
 
-- `PairID`: breeding-pair identifier from the source database.
+- `pair_id`: breeding-pair identifier from the source database.
 - `station_id`: station identifier from the source database.
 - `station_name`: station name used to connect ecological events to microphone and camera locations.
-- `Yr`: breeding year.
-- `EggDate`: date or datetime associated with egg laying.
-- `HatchDate`: date or datetime associated with hatching.
-- `ChickGoneDate`: date or datetime when the chick was no longer present.
-- `EggLossDate`: date or datetime associated with egg loss, if applicable.
-- `ChickLossDate`: date or datetime associated with chick loss, if applicable.
+- `breeding_year`: breeding year.
+- `egg_laid_at_utc`: date or datetime associated with egg laying.
+- `egg_hatched_at_utc`: date or datetime associated with hatching.
+- `chick_jumped_at_utc`: date or datetime when the chick jumped or was no longer present.
+- `egg_lost_at_utc`: date or datetime associated with egg loss, if applicable.
+- `chick_lost_at_utc`: date or datetime associated with chick loss, if applicable.
 
 Date fields may be empty when an event was not recorded for a row. The event-date columns above were used to select event-focused video windows and complementary original WAV audio.
 """

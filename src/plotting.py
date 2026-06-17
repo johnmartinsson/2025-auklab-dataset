@@ -52,11 +52,11 @@ def staged_coverage_colormap():
 
 
 EVENT_SYMBOLS = {
-    'EggDate': ('E', 'Egg Laid'),
-    'HatchDate': ('H', 'Egg Hatched'),
-    'ChickGoneDate': ('G', 'Chick Jumped'),
-    'EggLossDate': ('X', 'Egg Lost'),
-    'ChickLossDate': ('D', 'Chick Lost'),
+    'egg_laid_at_utc': ('E', 'Egg Laid'),
+    'egg_hatched_at_utc': ('H', 'Egg Hatched'),
+    'chick_jumped_at_utc': ('G', 'Chick Jumped'),
+    'egg_lost_at_utc': ('X', 'Egg Lost'),
+    'chick_lost_at_utc': ('D', 'Chick Lost'),
 }
 STAGED_COVERAGE_SERIES = {
     'main_data_opus': {
@@ -243,12 +243,12 @@ def load_ecological_event_symbols(events_csv_path, season_start=None, season_end
 
 def load_chick_jump_symbols(events_csv_path, station_name, season_start=None, season_end=None):
     events = pd.read_csv(events_csv_path)
-    if 'station_name' not in events.columns or 'ChickGoneDate' not in events.columns:
+    if 'station_name' not in events.columns or 'chick_jumped_at_utc' not in events.columns:
         return pd.DataFrame(columns=['date', 'hour', 'symbol', 'label'])
 
     events = events[events['station_name'] == station_name]
     jump_hours = set()
-    for event_time in pd.to_datetime(events['ChickGoneDate'], errors='coerce').dropna():
+    for event_time in pd.to_datetime(events['chick_jumped_at_utc'], errors='coerce').dropna():
         event_date = event_time.normalize()
         if season_start is not None and event_date < pd.Timestamp(season_start).normalize():
             continue
