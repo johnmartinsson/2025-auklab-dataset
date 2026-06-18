@@ -124,6 +124,20 @@ def git_commit():
 		return None
 
 
+def git_status_porcelain():
+	try:
+		result = subprocess.run(
+			['git', 'status', '--short', '--untracked-files=no'],
+			cwd=REPO_ROOT,
+			check=True,
+			capture_output=True,
+			text=True,
+		)
+		return result.stdout.strip()
+	except Exception:
+		return None
+
+
 def count_nonempty_lines(path):
 	path = Path(path)
 	if not path.exists():
@@ -322,6 +336,20 @@ def summarize_files(files_rows):
 	return summary
 
 
+def selected_file_date_ranges(files_rows):
+	ranges = {}
+	for row in files_rows:
+		media_type = row['media_type']
+		start_time = row.get('start_time')
+		if not start_time:
+			continue
+
+		entry = ranges.setdefault(media_type, {'start_time': start_time, 'end_time': start_time})
+		entry['start_time'] = min(entry['start_time'], start_time)
+		entry['end_time'] = max(entry['end_time'], start_time)
+	return ranges
+
+
 def source_manifests_for_release(release_name):
 	if release_name == 'main_data':
 		return [
@@ -333,8 +361,17 @@ def source_manifests_for_release(release_name):
 	return [repo_relative(COMPLEMENTARY_AUDIO_MANIFEST)]
 
 
+def source_manifest_sha256s(release_name):
+	checksums = {}
+	for manifest_path in source_manifests_for_release(release_name):
+		path = REPO_ROOT / manifest_path
+		checksums[manifest_path] = sha256_file(path) if path.exists() else None
+	return checksums
+
+
 def write_provenance(release_root, release_name, config, dummy, files_rows):
 	info = RELEASE_INFO[release_name]
+	git_status = git_status_porcelain()
 	data = {
 		'release_name': release_name,
 		'title': info['title'],
@@ -342,13 +379,17 @@ def write_provenance(release_root, release_name, config, dummy, files_rows):
 		'generated_at_utc': datetime.now(timezone.utc).isoformat(timespec='seconds'),
 		'dummy_export': bool(dummy),
 		'git_commit': git_commit() or 'unknown',
+		'git_dirty': bool(git_status),
+		'git_status_porcelain': git_status or '',
 		'generated_by': EXPORT_SCRIPT_PATH,
 		'description': info['description'],
 		'related_data': info['related_data'],
 		'date_ranges': date_ranges(config, release_name),
+		'selected_file_date_ranges': selected_file_date_ranges(files_rows),
 		'formats': release_formats(config, release_name),
 		'file_summary': summarize_files(files_rows),
 		'source_manifests': source_manifests_for_release(release_name),
+		'source_manifest_sha256s': source_manifest_sha256s(release_name),
 	}
 
 	with (release_root / 'metadata' / 'provenance.yaml').open('w') as f:

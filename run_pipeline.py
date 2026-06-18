@@ -14,8 +14,10 @@ archives, and produces valid audio/video coverage plots plus staged release
 coverage plots. It intentionally skips data-level checks and analysis-derived
 plots such as weather and MAAD.
 
-By default, file validation, manifest building, and valid audio/video coverage
-plots are restricted to the release date window 2025-05-13 through 2025-07-16.
+By default, file validation scans all available source files, while manifest
+building and valid audio/video coverage plots use the date windows in
+config/data_release.yaml. Use --validation-start-date and --validation-end-date
+to restrict source-file validation without changing release manifests.
 
 Each step writes its own log file in logs/, and the full combined run is written
 to run_pipeline_dummy.log or run_pipeline_real.log. Step timings and total
@@ -41,8 +43,6 @@ DEFAULT_COMPRESSED_AUDIO_ROOT = Path('/media/usb-disk1/auklab_2025_audio_visual_
 DEFAULT_COMPRESSED_AUDIO_EXTENSION = '.opus'
 DEFAULT_MIN_COMPRESSED_AUDIO_FILES = 8000
 DEFAULT_ARCHIVE_SIZE_GB = 5.0
-DEFAULT_COVERAGE_START_DATE = '2025-05-13'
-DEFAULT_COVERAGE_END_DATE = '2025-07-16'
 
 
 def parse_args():
@@ -59,9 +59,19 @@ def parse_args():
 	parser.add_argument('--compressed-audio-root', type=Path, default=DEFAULT_COMPRESSED_AUDIO_ROOT)
 	parser.add_argument('--compressed-audio-extension', default=DEFAULT_COMPRESSED_AUDIO_EXTENSION)
 	parser.add_argument('--min-compressed-audio-files', type=int, default=DEFAULT_MIN_COMPRESSED_AUDIO_FILES)
-	parser.add_argument('--start-date', default=DEFAULT_COVERAGE_START_DATE, help='Release date-window start for validation, manifests, and coverage plots.')
-	parser.add_argument('--end-date', default=DEFAULT_COVERAGE_END_DATE, help='Release date-window end for validation, manifests, and coverage plots.')
+	parser.add_argument('--skip-data-validation', action='store_true', help='Skip source-file audio, compressed audio, video, and weather validation checks.')
+	parser.add_argument('--validation-start-date', help='Only validate source files whose rounded start time is on or after this date/time.')
+	parser.add_argument('--validation-end-date', help='Only validate source files whose rounded start time is on or before this date/time.')
 	return parser.parse_args()
+
+
+def validation_date_args(args):
+	date_args = []
+	if args.validation_start_date:
+		date_args.extend(['--start-date', args.validation_start_date])
+	if args.validation_end_date:
+		date_args.extend(['--end-date', args.validation_end_date])
+	return date_args
 
 
 def log_file_name(step_name):
@@ -132,14 +142,19 @@ def refresh_compressed_audio_list(audio_root, output_path, extension, min_file_c
 def pipeline_steps(args, staged_files_dir, archives_dir, plots_dir):
 	python = sys.executable
 	real_export_args = ['--real'] if args.real else []
-	date_args = ['--start-date', args.start_date, '--end-date', args.end_date]
-	return [
-		('check original audio files', [python, 'scripts/file_validity/audio/check_audio_file_validity.py', '--mode', 'original', *date_args]),
-		('check compressed audio files', [python, 'scripts/file_validity/audio/check_audio_file_validity.py', '--mode', 'compressed', *date_args]),
-		('check video files', [python, 'scripts/file_validity/video/check_video_file_validity.py', *date_args]),
-		('check weather files', [python, 'scripts/file_validity/weather/check_weather_file_validity.py', *date_args]),
-		('build main data manifests', [python, 'scripts/data_release/build_main_data_manifest.py', '--compressed-audio', *date_args]),
-		('build complementary data manifest', [python, 'scripts/data_release/build_complementary_data_manifest.py', *date_args]),
+	check_date_args = validation_date_args(args)
+	steps = []
+	if not args.skip_data_validation:
+		steps.extend([
+			('check original audio files', [python, 'scripts/file_validity/audio/check_audio_file_validity.py', '--mode', 'original', *check_date_args]),
+			('check compressed audio files', [python, 'scripts/file_validity/audio/check_audio_file_validity.py', '--mode', 'compressed', *check_date_args]),
+			('check video files', [python, 'scripts/file_validity/video/check_video_file_validity.py', *check_date_args]),
+			('check weather files', [python, 'scripts/file_validity/weather/check_weather_file_validity.py', *check_date_args]),
+		])
+
+	steps.extend([
+		('build main data manifests', [python, 'scripts/data_release/build_main_data_manifest.py', '--compressed-audio']),
+		('build complementary data manifest', [python, 'scripts/data_release/build_complementary_data_manifest.py']),
 		('export staged release files', [python, 'scripts/data_release/export_data.py', str(staged_files_dir), *real_export_args]),
 		(
 			'package release archives',
@@ -162,16 +177,13 @@ def pipeline_steps(args, staged_files_dir, archives_dir, plots_dir):
 				str(staged_files_dir),
 				'--output-dir',
 				str(plots_dir),
-				'--coverage-start-date',
-				args.start_date,
-				'--coverage-end-date',
-				args.end_date,
 				'--skip-maad',
 				'--no-weather',
 				'--no-ecological-events',
 			],
 		),
-	]
+	])
+	return steps
 
 
 def main():
@@ -196,7 +208,11 @@ def main():
 	print(f'Archives: {archives_dir}')
 	print(f'Plots: {plots_dir}')
 	print(f'Logs: {logs_dir}')
-	print(f'Date window: {args.start_date} to {args.end_date}')
+	print(f'Data validation: {"skipped" if args.skip_data_validation else "enabled"}')
+	if args.validation_start_date or args.validation_end_date:
+		print(f'Validation date window: {args.validation_start_date or "unbounded"} to {args.validation_end_date or "unbounded"}')
+	else:
+		print('Validation date window: unbounded')
 
 	started_at = time.perf_counter()
 	step_timings = []
@@ -207,7 +223,11 @@ def main():
 		pipeline_log.write(f'Archives: {archives_dir}\n')
 		pipeline_log.write(f'Plots: {plots_dir}\n')
 		pipeline_log.write(f'Logs: {logs_dir}\n')
-		pipeline_log.write(f'Date window: {args.start_date} to {args.end_date}\n')
+		pipeline_log.write(f'Data validation: {"skipped" if args.skip_data_validation else "enabled"}\n')
+		if args.validation_start_date or args.validation_end_date:
+			pipeline_log.write(f'Validation date window: {args.validation_start_date or "unbounded"} to {args.validation_end_date or "unbounded"}\n')
+		else:
+			pipeline_log.write('Validation date window: unbounded\n')
 
 		refresh_started_at = time.perf_counter()
 		compressed_count = refresh_compressed_audio_list(
