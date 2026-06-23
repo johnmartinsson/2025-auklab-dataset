@@ -160,9 +160,9 @@ def main():
         help='Skip file paths already present in the output parquet and preserve existing rows when merging.',
     )
     parser.add_argument('--audio-backend', choices=['auto', 'soundfile', 'ffmpeg'], default='auto')
-    parser.add_argument('--window-seconds', type=float, default=5.0)
+    parser.add_argument('--window-seconds', type=float, default=60.0)
     parser.add_argument('--channels', default='all', help="Comma-separated 1-based channels, or 'all'. Default: all")
-    parser.add_argument('--nperseg', type=int, default=1024)
+    parser.add_argument('--nperseg', type=int, default=2048)
     parser.add_argument('--overwrite', action='store_true')
     args = parser.parse_args()
 

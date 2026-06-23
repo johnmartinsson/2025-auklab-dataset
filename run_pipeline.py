@@ -4,15 +4,14 @@ Rebuild the AukLab 2025 release artefacts in one repeatable run.
 
 By default this runs in dummy mode, so staged release data files are empty
 placeholders. It writes outputs under artefacts/data_release/<YYYY-MM-DD>/ with
-staged_files/, archives/, plots/, and logs/ subdirectories. Use --real to copy
-the real release files instead.
+staged_files/, archives/, and logs/ subdirectories. Plots are written under
+artefacts/plots/. Use --real to copy the real release files instead.
 
 The pipeline refreshes the compressed audio file list, runs file-level
 validation for audio, compressed audio, video, and weather, builds the main and
-complementary release manifests, exports staged release directories, packages
-archives, and produces valid audio/video coverage plots plus staged release
-coverage plots. It intentionally skips data-level checks and analysis-derived
-plots such as weather and MAAD.
+complementary release manifests, runs audio data validity and MAAD soundscape
+analysis batches, exports staged release directories, packages archives, and
+produces release coverage, weather, MAAD, and staged release coverage plots.
 
 By default, file validation scans all available source files, while manifest
 building and valid audio/video coverage plots use the date windows in
@@ -43,6 +42,10 @@ DEFAULT_COMPRESSED_AUDIO_ROOT = Path('/media/usb-disk1/auklab_2025_audio_visual_
 DEFAULT_COMPRESSED_AUDIO_EXTENSION = '.opus'
 DEFAULT_MIN_COMPRESSED_AUDIO_FILES = 8000
 DEFAULT_ARCHIVE_SIZE_GB = 5.0
+DEFAULT_PLOTS_DIR = REPO_ROOT / 'artefacts' / 'plots'
+DEFAULT_ANALYSIS_FILE_COUNT = 100000
+DEFAULT_ANALYSIS_PROCESS_COUNT = 8
+DEFAULT_ANALYSIS_SEED = 2025
 
 
 def parse_args():
@@ -52,7 +55,7 @@ def parse_args():
 		'--output-dir',
 		default=default_output_dir,
 		type=Path,
-		help=f'Directory for staged_files, archives, logs, and plots. Default: {default_output_dir}',
+		help=f'Directory for staged_files, archives, and logs. Default: {default_output_dir}',
 	)
 	parser.add_argument('--real', action='store_true', help='Copy real release files instead of creating dummy placeholder files.')
 	parser.add_argument('--archive-size-gb', type=float, default=DEFAULT_ARCHIVE_SIZE_GB)
@@ -60,6 +63,11 @@ def parse_args():
 	parser.add_argument('--compressed-audio-extension', default=DEFAULT_COMPRESSED_AUDIO_EXTENSION)
 	parser.add_argument('--min-compressed-audio-files', type=int, default=DEFAULT_MIN_COMPRESSED_AUDIO_FILES)
 	parser.add_argument('--skip-data-validation', action='store_true', help='Skip source-file audio, compressed audio, video, and weather validation checks.')
+	parser.add_argument('--skip-analysis', action='store_true', help='Skip audio data validity, MAAD soundscape analysis, and MAAD-derived plots.')
+	parser.add_argument('--analysis-file-count', type=int, default=DEFAULT_ANALYSIS_FILE_COUNT, help='Randomly select this many main-data audio manifest rows for each analysis. A value larger than the manifest size analyzes every row in random order.')
+	parser.add_argument('--analysis-process-count', type=int, default=DEFAULT_ANALYSIS_PROCESS_COUNT, help='Number of parallel analysis batches to run for each audio analysis step.')
+	parser.add_argument('--analysis-seed', type=int, default=DEFAULT_ANALYSIS_SEED, help='Random seed used by the analysis batch scripts.')
+	parser.add_argument('--resume-analysis', action='store_true', help='Resume from existing merged analysis artifacts instead of overwriting them.')
 	parser.add_argument('--validation-start-date', help='Only validate source files whose rounded start time is on or after this date/time.')
 	parser.add_argument('--validation-end-date', help='Only validate source files whose rounded start time is on or before this date/time.')
 	return parser.parse_args()
@@ -72,6 +80,19 @@ def validation_date_args(args):
 	if args.validation_end_date:
 		date_args.extend(['--end-date', args.validation_end_date])
 	return date_args
+
+
+def analysis_batch_args(args):
+	batch_args = [
+		'--file-count',
+		str(args.analysis_file_count),
+		'--process-count',
+		str(args.analysis_process_count),
+		'--seed',
+		str(args.analysis_seed),
+	]
+	batch_args.append('--resume' if args.resume_analysis else '--overwrite')
+	return batch_args
 
 
 def log_file_name(step_name):
@@ -143,6 +164,7 @@ def pipeline_steps(args, staged_files_dir, archives_dir, plots_dir):
 	python = sys.executable
 	real_export_args = ['--real'] if args.real else []
 	check_date_args = validation_date_args(args)
+	analysis_args = analysis_batch_args(args)
 	steps = []
 	if not args.skip_data_validation:
 		steps.extend([
@@ -155,6 +177,27 @@ def pipeline_steps(args, staged_files_dir, archives_dir, plots_dir):
 	steps.extend([
 		('build main data manifests', [python, 'scripts/data_release/build_main_data_manifest.py', '--compressed-audio']),
 		('build complementary data manifest', [python, 'scripts/data_release/build_complementary_data_manifest.py']),
+	])
+
+	if not args.skip_analysis:
+		steps.extend([
+			('run audio data validity analysis', [python, 'scripts/analysis/audio/run_audio_data_validity_batches.py', *analysis_args]),
+			('run MAAD soundscape analysis', [python, 'scripts/analysis/audio/run_audio_maad_analysis_batches.py', *analysis_args]),
+		])
+
+	plot_command = [
+		python,
+		'scripts/plots/produce_plots.py',
+		'--staged-files-dir',
+		str(staged_files_dir),
+		'--output-dir',
+		str(plots_dir),
+		'--no-ecological-events',
+	]
+	if args.skip_analysis:
+		plot_command.append('--skip-maad')
+
+	steps.extend([
 		('export staged release files', [python, 'scripts/data_release/export_data.py', str(staged_files_dir), *real_export_args]),
 		(
 			'package release archives',
@@ -170,17 +213,7 @@ def pipeline_steps(args, staged_files_dir, archives_dir, plots_dir):
 		),
 		(
 			'plot release coverage',
-			[
-				python,
-				'scripts/plots/produce_plots.py',
-				'--staged-files-dir',
-				str(staged_files_dir),
-				'--output-dir',
-				str(plots_dir),
-				'--skip-maad',
-				'--no-weather',
-				'--no-ecological-events',
-			],
+			plot_command,
 		),
 	])
 	return steps
@@ -192,7 +225,7 @@ def main():
 	staged_files_dir = output_dir / 'staged_files'
 	archives_dir = output_dir / 'archives'
 	logs_dir = output_dir / 'logs'
-	plots_dir = output_dir / 'plots'
+	plots_dir = DEFAULT_PLOTS_DIR
 
 	for directory in (staged_files_dir, archives_dir, logs_dir, plots_dir):
 		directory.mkdir(parents=True, exist_ok=True)
@@ -209,6 +242,12 @@ def main():
 	print(f'Plots: {plots_dir}')
 	print(f'Logs: {logs_dir}')
 	print(f'Data validation: {"skipped" if args.skip_data_validation else "enabled"}')
+	print(f'Analysis: {"skipped" if args.skip_analysis else "enabled"}')
+	if not args.skip_analysis:
+		print(f'Analysis file count: {args.analysis_file_count}')
+		print(f'Analysis process count: {args.analysis_process_count}')
+		print(f'Analysis seed: {args.analysis_seed}')
+		print(f'Analysis output mode: {"resume" if args.resume_analysis else "overwrite"}')
 	if args.validation_start_date or args.validation_end_date:
 		print(f'Validation date window: {args.validation_start_date or "unbounded"} to {args.validation_end_date or "unbounded"}')
 	else:
@@ -224,6 +263,12 @@ def main():
 		pipeline_log.write(f'Plots: {plots_dir}\n')
 		pipeline_log.write(f'Logs: {logs_dir}\n')
 		pipeline_log.write(f'Data validation: {"skipped" if args.skip_data_validation else "enabled"}\n')
+		pipeline_log.write(f'Analysis: {"skipped" if args.skip_analysis else "enabled"}\n')
+		if not args.skip_analysis:
+			pipeline_log.write(f'Analysis file count: {args.analysis_file_count}\n')
+			pipeline_log.write(f'Analysis process count: {args.analysis_process_count}\n')
+			pipeline_log.write(f'Analysis seed: {args.analysis_seed}\n')
+			pipeline_log.write(f'Analysis output mode: {"resume" if args.resume_analysis else "overwrite"}\n')
 		if args.validation_start_date or args.validation_end_date:
 			pipeline_log.write(f'Validation date window: {args.validation_start_date or "unbounded"} to {args.validation_end_date or "unbounded"}\n')
 		else:
