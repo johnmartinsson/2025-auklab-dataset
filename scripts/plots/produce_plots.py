@@ -21,6 +21,8 @@ from src.plotting import (
     load_maad_hourly_averages,
     load_microphone_ledges,
     load_microphone_ledge_stations,
+    load_ecological_events,
+    plot_ecological_events_heatmap,
     maad_metric_colormap,
     plot_season_wind_rose,
     plot_two_panel_maad_heatmap,
@@ -89,26 +91,39 @@ def ecological_events_path(staged_files_dir):
     return None
 
 
-def produce_staged_coverage_plots(staged_files_dir, output_dir, plot_ecological_events=True):
-    hourly_counts_by_series, skipped_files = count_staged_unique_start_times_by_hour(staged_files_dir)
+def produce_staged_coverage_plots(
+    staged_files_dir,
+    output_dir,
+    plot_ecological_events=True,
+    start_time=None,
+    end_time=None,
+):
+    hourly_counts_by_series, skipped_files = count_staged_unique_start_times_by_hour(
+        staged_files_dir,
+        start_time=start_time,
+        end_time=end_time,
+    )
     events_path = ecological_events_path(staged_files_dir) if plot_ecological_events else None
     coverage_cmap, coverage_norm, coverage_ticks = staged_coverage_colormap()
+    season_start = min(series_data[1] for series_data in hourly_counts_by_series.values())
+    season_end = max(series_data[2] for series_data in hourly_counts_by_series.values())
 
-    for series_key, (hourly_counts_df, season_start, season_end) in hourly_counts_by_series.items():
+    for series_key, (hourly_counts_df, series_start, series_end) in hourly_counts_by_series.items():
         hourly_symbols_df = None
         if events_path:
-            hourly_symbols_df = load_ecological_event_symbols(events_path, season_start, season_end)
+            hourly_symbols_df = load_ecological_event_symbols(events_path, series_start, series_end)
 
         output_path = output_dir / 'staged_coverage' / f'{series_key}.png'
         plot_season_heatmap(
             hourly_counts_df=hourly_counts_df,
-            season_start=season_start,
-            season_end=season_end,
+            season_start=series_start,
+            season_end=series_end,
             output_path=output_path,
             hourly_symbols_df=hourly_symbols_df,
             cmap=coverage_cmap,
             norm=coverage_norm,
             colorbar_ticks=coverage_ticks,
+            show_symbol_legend=False,
             title=STAGED_COVERAGE_SERIES[series_key]['title'],
             colorbar_label='Unique file start times per hour',
         )
@@ -116,6 +131,17 @@ def produce_staged_coverage_plots(staged_files_dir, output_dir, plot_ecological_
 
     if skipped_files:
         print(f'Staged coverage skipped files without parseable timestamps: {len(skipped_files)}')
+
+    if events_path:
+        ecological_events_df = load_ecological_events(events_path, season_start, season_end)
+        output_path = output_dir / 'ecological_events' / 'hour_by_season_day.png'
+        plot_ecological_events_heatmap(
+            ecological_events_df,
+            season_start,
+            season_end,
+            output_path,
+        )
+        print(f'Wrote {output_path}')
 
 
 def staged_weather_dir(staged_files_dir):
@@ -276,10 +302,14 @@ def main():
             print(f'Wrote {output_path}')
 
     if args.staged_files_dir:
+        staged_start_date = args.coverage_start_date or data_release_config['main_data']['audio']['start_date']
+        staged_end_date = args.coverage_end_date or data_release_config['main_data']['audio']['end_date']
         produce_staged_coverage_plots(
             args.staged_files_dir,
             args.output_dir,
             plot_ecological_events=not args.no_ecological_events,
+            start_time=parse_config_datetime(staged_start_date),
+            end_time=parse_config_datetime(staged_end_date, is_end=True),
         )
 
 

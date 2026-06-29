@@ -3,6 +3,7 @@ import pandas as pd
 import numpy as np
 import matplotlib.pyplot as plt
 from matplotlib.lines import Line2D
+from matplotlib.patches import Patch
 from matplotlib.colors import BoundaryNorm, LinearSegmentedColormap, ListedColormap
 from datetime import timedelta
 from pathlib import Path
@@ -58,6 +59,13 @@ EVENT_SYMBOLS = {
     'egg_lost_at_utc': ('X', 'Egg Lost'),
     'chick_lost_at_utc': ('D', 'Chick Lost'),
 }
+EVENT_COLORS = {
+    'egg_laid_at_utc': '#0072b2',
+    'egg_hatched_at_utc': '#009e73',
+    'chick_jumped_at_utc': '#e69f00',
+    'egg_lost_at_utc': '#d55e00',
+    'chick_lost_at_utc': '#cc79a7',
+}
 STAGED_COVERAGE_SERIES = {
     'main_data_opus': {
         'release': 'main_data',
@@ -75,7 +83,6 @@ STAGED_COVERAGE_SERIES = {
         'title': 'Complementary data WAV unique start times per hour',
     },
 }
-
 
 def audio_file_duration(file_path):
     file_name = Path(file_path).stem
@@ -164,14 +171,32 @@ def staged_coverage_media_type(series_key):
     return 'audio'
 
 
-def hourly_counts_from_start_times(start_times):
+def hourly_counts_from_start_times(start_times, start_time=None, end_time=None):
+    coverage_start_time = start_time
+    coverage_end_time = end_time
     hourly_counts = {}
-    for start_time in start_times:
-        count_key = (start_time.date(), start_time.hour)
+    for observed_start_time in start_times:
+        if coverage_start_time is not None and observed_start_time < coverage_start_time:
+            continue
+        if coverage_end_time is not None and observed_start_time > coverage_end_time:
+            continue
+
+        count_key = (observed_start_time.date(), observed_start_time.hour)
         hourly_counts[count_key] = hourly_counts.get(count_key, 0) + 1
 
-    season_start = pd.Timestamp(min(start_times)).normalize()
-    season_end = pd.Timestamp(max(start_times)).normalize()
+    if coverage_start_time is not None and coverage_end_time is not None:
+        season_start = pd.Timestamp(coverage_start_time).normalize()
+        season_end = pd.Timestamp(coverage_end_time).normalize()
+    elif hourly_counts:
+        counted_start_times = [
+            pd.Timestamp(date) + pd.Timedelta(hours=hour)
+            for date, hour in hourly_counts
+        ]
+        season_start = pd.Timestamp(min(counted_start_times)).normalize()
+        season_end = pd.Timestamp(max(counted_start_times)).normalize()
+    else:
+        raise ValueError('No staged start times found in the requested coverage window')
+
     days = pd.date_range(season_start, season_end, freq='D')
 
     hourly_counts_df = pd.DataFrame(
@@ -189,7 +214,7 @@ def hourly_counts_from_start_times(start_times):
     return hourly_counts_df, season_start, season_end
 
 
-def count_staged_unique_start_times_by_hour(staged_dir):
+def count_staged_unique_start_times_by_hour(staged_dir, start_time=None, end_time=None):
     start_times_by_series = {series_key: set() for series_key in STAGED_COVERAGE_SERIES}
     skipped_files = []
 
@@ -201,17 +226,21 @@ def count_staged_unique_start_times_by_hour(staged_dir):
         if series_key is None:
             continue
 
-        start_time = media_file_start_time(file_path, staged_coverage_media_type(series_key))
-        if start_time is None:
+        file_start_time = media_file_start_time(file_path, staged_coverage_media_type(series_key))
+        if file_start_time is None:
             skipped_files.append(file_path)
             continue
 
-        start_times_by_series[series_key].add(start_time)
+        start_times_by_series[series_key].add(file_start_time)
 
     hourly_counts_by_series = {}
     for series_key, start_times in start_times_by_series.items():
         if start_times:
-            hourly_counts_by_series[series_key] = hourly_counts_from_start_times(start_times)
+            hourly_counts_by_series[series_key] = hourly_counts_from_start_times(
+                start_times,
+                start_time=start_time,
+                end_time=end_time,
+            )
 
     if not hourly_counts_by_series:
         raise ValueError(f'No staged audio or video start times found in {staged_dir}')
@@ -219,11 +248,44 @@ def count_staged_unique_start_times_by_hour(staged_dir):
     return hourly_counts_by_series, skipped_files
 
 
+def load_ecological_events(events_csv_path, season_start=None, season_end=None):
+    events = pd.read_csv(events_csv_path)
+    rows = []
+
+    for event_column, (_, label) in EVENT_SYMBOLS.items():
+        if event_column not in events.columns:
+            continue
+
+        event_times = pd.to_datetime(events[event_column], errors='coerce').dropna()
+        for event_time in event_times:
+            event_date = event_time.normalize()
+            if season_start is not None and event_date < pd.Timestamp(season_start).normalize():
+                continue
+            if season_end is not None and event_date > pd.Timestamp(season_end).normalize():
+                continue
+
+            rows.append(
+                {
+                    'date': event_date,
+                    'hour': event_time.hour,
+                    'hour_of_day': event_time.hour + event_time.minute / 60 + event_time.second / 3600,
+                    'event_column': event_column,
+                    'event_label': label,
+                    'event_time': event_time,
+                }
+            )
+
+    return pd.DataFrame(
+        rows,
+        columns=['date', 'hour', 'hour_of_day', 'event_column', 'event_label', 'event_time'],
+    ).sort_values(['event_time', 'event_column']).reset_index(drop=True)
+
+
 def load_ecological_event_symbols(events_csv_path, season_start=None, season_end=None):
     events = pd.read_csv(events_csv_path)
-    symbols_by_hour = {}
+    event_hours = set()
 
-    for event_column, (symbol, label) in EVENT_SYMBOLS.items():
+    for event_column in EVENT_SYMBOLS:
         if event_column not in events.columns:
             continue
 
@@ -234,25 +296,18 @@ def load_ecological_event_symbols(events_csv_path, season_start=None, season_end
             if season_end is not None and event_date > pd.Timestamp(season_end).normalize():
                 continue
 
-            key = (event_date, event_time.hour)
-            symbols_by_hour.setdefault(key, set()).add(symbol)
+            event_hours.add((event_date, event_time.hour))
 
     rows = [
         {
-            'date': date,
+            'date': event_date,
             'hour': hour,
-            'symbol': '+'.join(event_symbol for event_symbol, _ in EVENT_SYMBOLS.values() if event_symbol in symbols),
-            'label': ' / '.join(label for event_symbol, label in EVENT_SYMBOLS.values() if event_symbol in symbols),
+            'symbol': '.',
+            'label': 'Ecological event',
         }
-        for (date, hour), symbols in sorted(symbols_by_hour.items())
+        for event_date, hour in sorted(event_hours)
     ]
-    symbols_df = pd.DataFrame(rows, columns=['date', 'hour', 'symbol', 'label'])
-    symbols_df.attrs['legend_labels'] = {
-        symbol: label
-        for symbol, label in EVENT_SYMBOLS.values()
-    }
-
-    return symbols_df
+    return pd.DataFrame(rows, columns=['date', 'hour', 'symbol', 'label'])
 
 
 def load_chick_jump_symbols(events_csv_path, station_name, season_start=None, season_end=None):
@@ -542,6 +597,86 @@ def plot_season_heatmap(
     fig.tight_layout(rect=(0, 0.24, 1, 1) if has_legend else None)
     Path(output_path).parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(output_path, dpi=150, bbox_inches="tight")
+    plt.close(fig)
+
+
+def plot_ecological_events_heatmap(
+    events_df: pd.DataFrame,
+    season_start: pd.Timestamp | str,
+    season_end: pd.Timestamp | str,
+    output_path: Path | str,
+    title: str = 'Ecological events by day and hour',
+    figsize: tuple[float, float] = (7.2, 3.9),
+    max_date_ticks: int = 8,
+) -> None:
+    start_dt = pd.Timestamp(season_start).normalize()
+    end_dt = pd.Timestamp(season_end).normalize()
+    days = list(pd.date_range(start_dt, end_dt, freq='D'))
+    day_index_map = {day: index for index, day in enumerate(days)}
+    event_codes = {event_column: index for index, event_column in enumerate(EVENT_SYMBOLS, start=1)}
+    multiple_events_code = len(event_codes) + 1
+    events_by_hour = {}
+
+    for _, row in events_df.iterrows():
+        day_key = pd.Timestamp(row['date']).normalize()
+        hour = int(row['hour'])
+        event_column = row['event_column']
+        if day_key not in day_index_map or not 0 <= hour <= 23 or event_column not in event_codes:
+            continue
+
+        events_by_hour.setdefault((day_key, hour), set()).add(event_column)
+
+    matrix = pd.DataFrame(0, index=range(24), columns=days, dtype=int)
+    for (day_key, hour), event_columns in events_by_hour.items():
+        if len(event_columns) == 1:
+            matrix.at[hour, day_key] = event_codes[next(iter(event_columns))]
+        else:
+            matrix.at[hour, day_key] = multiple_events_code
+
+    fig, ax = plt.subplots(figsize=figsize)
+    colors = ['#ffffff'] + [EVENT_COLORS[event_column] for event_column in EVENT_SYMBOLS] + ['#111827']
+    cmap = ListedColormap(colors, name='ecological_events')
+    norm = BoundaryNorm(np.arange(-0.5, len(colors) + 0.5, 1), cmap.N, clip=True)
+    ax.imshow(matrix.values, aspect='auto', origin='lower', cmap=cmap, norm=norm)
+
+    season_days = len(days)
+    tick_count = min(max_date_ticks, max(1, season_days))
+    tick_positions = sorted(set(np.linspace(0, season_days - 1, tick_count, dtype=int)))
+    tick_labels = [days[position].strftime('%b %d') for position in tick_positions]
+
+    ax.set_xlim(-0.5, season_days - 0.5)
+    ax.set_ylim(-0.5, 23.5)
+    ax.set_xticks(tick_positions)
+    ax.set_xticklabels(tick_labels)
+    ax.set_yticks(range(0, 24, 3))
+    ax.set_xlabel('Day of season', labelpad=8)
+    ax.set_ylabel('Hour of day')
+    ax.set_title(title)
+    legend_handles = [
+        Patch(
+            facecolor=EVENT_COLORS[event_column],
+            edgecolor='#374151',
+            label=label,
+        )
+        for event_column, (_, label) in EVENT_SYMBOLS.items()
+        if event_column in set(events_df['event_column'])
+    ]
+    if multiple_events_code in set(matrix.to_numpy().ravel()):
+        legend_handles.append(Patch(facecolor='#111827', edgecolor='#374151', label='Multiple Events'))
+
+    fig.tight_layout()
+    if legend_handles:
+        ax.legend(
+            handles=legend_handles,
+            title='Events',
+            loc='upper center',
+            bbox_to_anchor=(0.5, -0.22),
+            ncol=min(len(legend_handles), 3),
+            frameon=True,
+        )
+
+    Path(output_path).parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(output_path, dpi=150, bbox_inches='tight')
     plt.close(fig)
 
 
