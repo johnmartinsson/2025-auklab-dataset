@@ -37,7 +37,7 @@ CSV_FIELDS = [
     'dc_offset_by_channel',
     'float_headroom_by_channel',
 ]
-DEFAULT_MANIFEST_PATH = artifact_path('release_manifests.main_data_audio_manifest')
+DEFAULT_MANIFEST_PATH = artifact_path('release_manifests.compressed_audio_manifest')
 DEFAULT_OUTPUT_CSV = artifact_path('analysis.audio_data_validity')
 
 

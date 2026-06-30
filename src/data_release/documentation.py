@@ -11,10 +11,10 @@ from src.common import REPO_ROOT, artifact_path
 from src.data_release.release_scripts import normalized_script_text, release_script_files
 
 
-MAIN_AUDIO_MANIFEST = artifact_path('release_manifests.main_data_audio_manifest')
-MAIN_VIDEO_MANIFEST = artifact_path('release_manifests.main_data_video_manifest')
-MAIN_WEATHER_MANIFEST = artifact_path('release_manifests.main_data_weather_manifest')
-COMPLEMENTARY_AUDIO_MANIFEST = artifact_path('release_manifests.complementary_data_audio_manifest')
+COMPRESSED_AUDIO_MANIFEST = artifact_path('release_manifests.compressed_audio_manifest')
+UNCOMPRESSED_AUDIO_MANIFEST = artifact_path('release_manifests.uncompressed_audio_manifest')
+VIDEO_MANIFEST = artifact_path('release_manifests.video_manifest')
+WEATHER_MANIFEST = artifact_path('release_manifests.weather_manifest')
 VALID_AUDIO_FILES = artifact_path('file_validity.valid_audio_files')
 INVALID_AUDIO_FILES = artifact_path('file_validity.invalid_audio_files')
 VALID_COMPRESSED_AUDIO_FILES = artifact_path('file_validity.valid_compressed_audio_files')
@@ -26,17 +26,10 @@ AUDIO_DATA_VALIDITY = artifact_path('analysis.audio_data_validity')
 EXPORT_SCRIPT_PATH = 'scripts/data_release/export_data.py'
 
 RELEASE_INFO = {
-	'main_data': {
-		'title': 'AukLab 2025 Main Data',
+	'2025_auklab_dataset': {
+		'title': '2025 AukLab Dataset',
 		'intended_host': 'Swedish SND',
-		'description': 'Primary compressed audio, selected video, and weather data.',
-		'related_data': 'The complementary_data release on Zenodo contains original WAV audio around selected ecological events.',
-	},
-	'complementary_data': {
-		'title': 'AukLab 2025 Complementary Data',
-		'intended_host': 'Zenodo',
-		'description': 'Original WAV audio around selected ecological events.',
-		'related_data': 'The main_data release on Swedish SND contains the primary compressed audio, selected video, and weather data.',
+		'description': 'Compressed audio, event-focused uncompressed audio, selected video, and weather data.',
 	},
 }
 
@@ -166,7 +159,7 @@ def format_details(details):
 
 def date_ranges(config, release_name):
 	ranges = {}
-	for media_type, media_config in config.get(release_name, {}).items():
+	for media_type, media_config in config.items():
 		if not isinstance(media_config, dict):
 			continue
 		if 'start_date' not in media_config or 'end_date' not in media_config:
@@ -179,14 +172,12 @@ def date_ranges(config, release_name):
 
 
 def release_formats(config, release_name):
-	if release_name == 'main_data':
-		return {
-			'audio': config['main_data']['audio']['compression']['extension'],
-			'video': '.mkv',
-			'weather': '.db',
-		}
-
-	return {'audio': '.wav'}
+	return {
+		'compressed_audio': config['compressed_audio']['compression']['extension'],
+		'uncompressed_audio': '.wav',
+		'video': '.mkv',
+		'weather': '.db',
+	}
 
 
 def write_release_readme(release_root, release_name):
@@ -195,7 +186,7 @@ def write_release_readme(release_root, release_name):
 	text = f"""
 # {info['title']}
 
-This directory contains the `{release_name}` portion of the AukLab 2025 data release.
+This directory contains the `{release_name}` SND release package for the 2025 AukLab Dataset.
 
 Intended host: {info['intended_host']}.
 
@@ -206,10 +197,6 @@ Intended host: {info['intended_host']}.
 - `data/`: released data files.
 - `metadata/`: file manifests, checksums, provenance, validation summary, ecological events, and copied configuration files.
 - `{extract_script}`: verifies and extracts data archives.
-
-## Related Data
-
-{info['related_data']}
 
 ## Checksums
 
@@ -294,7 +281,7 @@ Important fields:
 - `egg_lost_at_utc`: date or datetime associated with egg loss, if applicable.
 - `chick_lost_at_utc`: date or datetime associated with chick loss, if applicable.
 
-Date fields may be empty when an event was not recorded for a row. The event-date columns above were used to select event-focused video windows and complementary original WAV audio.
+Date fields may be empty when an event was not recorded for a row. The event-date columns above were used to select event-focused video windows and event-focused uncompressed WAV audio.
 """
 	write_text(release_root / 'metadata' / 'README.md', text)
 
@@ -351,14 +338,12 @@ def selected_file_date_ranges(files_rows):
 
 
 def source_manifests_for_release(release_name):
-	if release_name == 'main_data':
-		return [
-			repo_relative(MAIN_AUDIO_MANIFEST),
-			repo_relative(MAIN_VIDEO_MANIFEST),
-			repo_relative(MAIN_WEATHER_MANIFEST),
-		]
-
-	return [repo_relative(COMPLEMENTARY_AUDIO_MANIFEST)]
+	return [
+		repo_relative(COMPRESSED_AUDIO_MANIFEST),
+		repo_relative(UNCOMPRESSED_AUDIO_MANIFEST),
+		repo_relative(VIDEO_MANIFEST),
+		repo_relative(WEATHER_MANIFEST),
+	]
 
 
 def source_manifest_sha256s(release_name):
@@ -383,7 +368,6 @@ def write_provenance(release_root, release_name, config, dummy, files_rows):
 		'git_status_porcelain': git_status or '',
 		'generated_by': EXPORT_SCRIPT_PATH,
 		'description': info['description'],
-		'related_data': info['related_data'],
 		'date_ranges': date_ranges(config, release_name),
 		'selected_file_date_ranges': selected_file_date_ranges(files_rows),
 		'formats': release_formats(config, release_name),
@@ -424,7 +408,7 @@ def file_list_validation_row(release_name, check_name, scope, valid_path, invali
 	)
 
 
-def write_validation_summary(release_root, release_name, selected_audio, selected_video, selected_weather):
+def write_validation_summary(release_root, release_name, selected_compressed_audio, selected_uncompressed_audio, selected_video, selected_weather):
 	rows = [
 		validation_row(
 			release_name,
@@ -432,7 +416,8 @@ def write_validation_summary(release_root, release_name, selected_audio, selecte
 			'all selected release files',
 			'completed',
 			{
-				'audio_files': len(selected_audio),
+				'compressed_audio_files': len(selected_compressed_audio),
+				'uncompressed_audio_files': len(selected_uncompressed_audio),
 				'video_files': len(selected_video),
 				'weather_files': len(selected_weather),
 			},
@@ -446,61 +431,61 @@ def write_validation_summary(release_root, release_name, selected_audio, selecte
 		),
 	]
 
-	if release_name == 'main_data':
-		compressed_count = count_nonempty_lines(VALID_COMPRESSED_AUDIO_FILES)
-		rows.append(validation_row(
+	compressed_count = count_nonempty_lines(VALID_COMPRESSED_AUDIO_FILES)
+	rows.append(validation_row(
+		release_name,
+		'compressed_audio_file_list',
+		'compressed audio files',
+		'completed' if compressed_count is not None else 'not_available',
+		{
+			'valid_compressed_audio_files': compressed_count,
+			'file_list': repo_relative(VALID_COMPRESSED_AUDIO_FILES),
+		},
+	))
+	rows.extend([
+		file_list_validation_row(
 			release_name,
-			'compressed_audio_file_list',
-			'compressed main-data audio files',
-			'completed' if compressed_count is not None else 'not_available',
-			{
-				'valid_compressed_audio_files': compressed_count,
-				'file_list': repo_relative(VALID_COMPRESSED_AUDIO_FILES),
-			},
-		))
-		rows.extend([
-			file_list_validation_row(
-				release_name,
-				'source_video_file_validity',
-				'video source files',
-				VALID_VIDEO_FILES,
-				INVALID_VIDEO_FILES,
-			),
-			file_list_validation_row(
-				release_name,
-				'source_weather_file_validity',
-				'weather source files',
-				VALID_WEATHER_FILES,
-				INVALID_WEATHER_FILES,
-			),
-		])
+			'source_video_file_validity',
+			'video source files',
+			VALID_VIDEO_FILES,
+			INVALID_VIDEO_FILES,
+		),
+		file_list_validation_row(
+			release_name,
+			'source_weather_file_validity',
+			'weather source files',
+			VALID_WEATHER_FILES,
+			INVALID_WEATHER_FILES,
+		),
+	])
 
-		status_counts = csv_status_counts(AUDIO_DATA_VALIDITY)
-		rows.append(validation_row(
-			release_name,
-			'main_audio_data_validity',
-			'selected main-data audio files',
-			'completed' if status_counts is not None else 'not_available',
-			{
-				'csv': repo_relative(AUDIO_DATA_VALIDITY),
-				**(status_counts or {}),
-			},
-		))
+	status_counts = csv_status_counts(AUDIO_DATA_VALIDITY)
+	rows.append(validation_row(
+		release_name,
+		'compressed_audio_data_validity',
+		'selected compressed audio files',
+		'completed' if status_counts is not None else 'not_available',
+		{
+			'csv': repo_relative(AUDIO_DATA_VALIDITY),
+			**(status_counts or {}),
+		},
+	))
 
 	write_csv(release_root / 'metadata' / 'validation_summary.csv', rows, VALIDATION_FIELDS)
 
 
-def write_release_documentation(release_root, release_name, selected_audio, selected_video, selected_weather, config, dummy):
+def write_release_documentation(release_root, release_name, selected_compressed_audio, selected_uncompressed_audio, selected_video, selected_weather, config, dummy):
 	write_release_readme(release_root, release_name)
 	write_release_scripts(release_root, release_name)
 	write_metadata_readme(release_root)
 	files_rows = write_files_manifest(
 		release_root,
 		[
-			('audio', selected_audio),
+			('compressed_audio', selected_compressed_audio),
+			('uncompressed_audio', selected_uncompressed_audio),
 			('video', selected_video),
 			('weather', selected_weather),
 		],
 	)
 	write_provenance(release_root, release_name, config, dummy, files_rows)
-	write_validation_summary(release_root, release_name, selected_audio, selected_video, selected_weather)
+	write_validation_summary(release_root, release_name, selected_compressed_audio, selected_uncompressed_audio, selected_video, selected_weather)

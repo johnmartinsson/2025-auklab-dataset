@@ -56,7 +56,7 @@ def selected_audio_files(start_date=None, end_date=None, file_paths=None):
 
 def compress_valid_audio_files(output_dir, config, start_date=None, end_date=None, file_paths=None, write_outputs=True):
 	os.makedirs(output_dir, exist_ok=True)
-	compression_config = config['main_data']['audio']['compression']
+	compression_config = config['compressed_audio']['compression']
 	extension = compression_config['extension']
 	ffmpeg_args = compression_config['ffmpeg_args']
 	compressed_files = []

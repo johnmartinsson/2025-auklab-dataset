@@ -29,7 +29,7 @@ METADATA_COLUMNS = [
     'decode_seconds',
     'analysis_seconds',
 ]
-DEFAULT_MANIFEST_PATH = artifact_path('release_manifests.main_data_audio_manifest')
+DEFAULT_MANIFEST_PATH = artifact_path('release_manifests.compressed_audio_manifest')
 DEFAULT_OUTPUT_PARQUET = artifact_path('analysis.audio_maad_soundscape')
 
 

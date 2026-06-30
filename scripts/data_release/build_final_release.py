@@ -11,7 +11,7 @@ if str(REPO_ROOT) not in sys.path:
 from src.common import artifact_path
 
 
-DEFAULT_COMPRESSED_AUDIO_ROOT = Path('/media/usb-disk1/auklab_2025_audio_visual_dataset/main_data/data/audio')
+DEFAULT_COMPRESSED_AUDIO_ROOT = Path('/media/usb-disk1/auklab_2025_audio_visual_dataset/2025_auklab_dataset/data/compressed_audio')
 COMPRESSED_AUDIO_FILES_PATH = artifact_path('file_validity.compressed_audio_files')
 
 
@@ -45,7 +45,7 @@ def refresh_compressed_audio_list(audio_root, output_path, extension, min_file_c
 
 def main():
 	parser = argparse.ArgumentParser(description='Build final data release manifests, staged files, and zip archives.')
-	parser.add_argument('--stage-files-output-dir', required=True, help='Directory where main_data/ and complementary_data/ will be staged.')
+	parser.add_argument('--stage-files-output-dir', required=True, help='Directory where the SND data release will be staged.')
 	parser.add_argument('--archive-output-dir', help='Directory for zip archives. Defaults to a sibling archives/ directory next to --stage-files-output-dir.')
 	parser.add_argument('--archive-size-gb', type=float, default=2.5, help='Target maximum archive chunk size in GB.')
 	parser.add_argument('--compressed-audio-root', type=Path, default=DEFAULT_COMPRESSED_AUDIO_ROOT)
@@ -76,8 +76,7 @@ def main():
 	if args.end_date:
 		date_args.extend(['--end-date', args.end_date])
 
-	run_step([python, 'scripts/data_release/build_main_data_manifest.py', '--compressed-audio', *date_args])
-	run_step([python, 'scripts/data_release/build_complementary_data_manifest.py', *date_args])
+	run_step([python, 'scripts/data_release/build_data_manifest.py', '--compressed-audio', *date_args])
 
 	export_command = [python, 'scripts/data_release/export_data.py', str(stage_files_output_dir)]
 	if not args.dummy:

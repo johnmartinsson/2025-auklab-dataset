@@ -17,10 +17,11 @@ from src.data_release.documentation import write_csv, write_release_documentatio
 from src.data_loading.auklab_db import load_station_events
 
 
-MAIN_AUDIO_MANIFEST = artifact_path('release_manifests.main_data_audio_manifest')
-MAIN_VIDEO_MANIFEST = artifact_path('release_manifests.main_data_video_manifest')
-MAIN_WEATHER_MANIFEST = artifact_path('release_manifests.main_data_weather_manifest')
-COMPLEMENTARY_AUDIO_MANIFEST = artifact_path('release_manifests.complementary_data_audio_manifest')
+RELEASE_NAME = '2025_auklab_dataset'
+COMPRESSED_AUDIO_MANIFEST = artifact_path('release_manifests.compressed_audio_manifest')
+UNCOMPRESSED_AUDIO_MANIFEST = artifact_path('release_manifests.uncompressed_audio_manifest')
+VIDEO_MANIFEST = artifact_path('release_manifests.video_manifest')
+WEATHER_MANIFEST = artifact_path('release_manifests.weather_manifest')
 SELECTED_FILE_ARTIFACT_DIR = artifact_path('release_provenence.output_dir')
 DATA_RELEASE_CONFIG_PATH = 'config/data_release.yaml'
 MAIN_CONFIG_PATH = 'config/config.yaml'
@@ -146,12 +147,13 @@ def write_ecological_events(release_root, db_path):
 	public_ecological_events(events).to_csv(release_root / 'metadata' / 'ecological_events.csv', index=False)
 
 
-def write_selected_file_artifacts(release_name, selected_audio, selected_video, selected_weather):
+def write_selected_file_artifacts(release_name, selected_compressed_audio, selected_uncompressed_audio, selected_video, selected_weather):
 	output_dir = SELECTED_FILE_ARTIFACT_DIR / release_name
 	if output_dir.exists():
 		shutil.rmtree(output_dir)
 	output_dir.mkdir(parents=True, exist_ok=True)
-	write_csv(output_dir / 'selected_audio_files.csv', selected_audio, SELECTED_FIELDS)
+	write_csv(output_dir / 'selected_compressed_audio_files.csv', selected_compressed_audio, SELECTED_FIELDS)
+	write_csv(output_dir / 'selected_uncompressed_audio_files.csv', selected_uncompressed_audio, SELECTED_FIELDS)
 	write_csv(output_dir / 'selected_video_files.csv', selected_video, SELECTED_FIELDS)
 	write_csv(output_dir / 'selected_weather_files.csv', selected_weather, SELECTED_FIELDS)
 
@@ -164,14 +166,15 @@ def prepare_release_root(output_dir, release_name):
 	return release_root
 
 
-def write_metadata(release_root, release_name, selected_audio, selected_video, selected_weather, db_path, config, dummy):
-	write_selected_file_artifacts(release_name, selected_audio, selected_video, selected_weather)
+def write_metadata(release_root, release_name, selected_compressed_audio, selected_uncompressed_audio, selected_video, selected_weather, db_path, config, dummy):
+	write_selected_file_artifacts(release_name, selected_compressed_audio, selected_uncompressed_audio, selected_video, selected_weather)
 	write_ecological_events(release_root, db_path)
 	copy_config_files(release_root)
 	write_release_documentation(
 		release_root,
 		release_name,
-		selected_audio,
+		selected_compressed_audio,
+		selected_uncompressed_audio,
 		selected_video,
 		selected_weather,
 		config,
@@ -184,85 +187,71 @@ def compressed_audio_path(compressed_audio_dir, extension, row):
 	return Path(compressed_audio_dir) / release_file_name(row['file_name'], extension)
 
 
-def export_main_data(output_dir, config, main_config, dummy=True, compressed_audio_dir=None):
-	release_root = prepare_release_root(output_dir, 'main_data')
-	audio_extension = config['main_data']['audio']['compression']['extension']
-	audio_manifest_rows = read_manifest(MAIN_AUDIO_MANIFEST)
-	audio_is_compressed = manifest_has_extension(audio_manifest_rows, audio_extension)
-	audio_size_multiplier = 1.0 if audio_is_compressed else MAIN_AUDIO_COMPRESSION_RATIO
-	if not dummy and not audio_is_compressed and not compressed_audio_dir:
-		raise ValueError('Real export with original audio manifest requires --compressed-audio-dir')
+def export_data_release(output_dir, config, main_config, dummy=True, compressed_audio_dir=None):
+	release_root = prepare_release_root(output_dir, RELEASE_NAME)
+	compressed_audio_extension = config['compressed_audio']['compression']['extension']
+	compressed_audio_manifest_rows = read_manifest(COMPRESSED_AUDIO_MANIFEST)
+	compressed_audio_is_compressed = manifest_has_extension(compressed_audio_manifest_rows, compressed_audio_extension)
+	compressed_audio_size_multiplier = 1.0 if compressed_audio_is_compressed else MAIN_AUDIO_COMPRESSION_RATIO
+	if not dummy and not compressed_audio_is_compressed and not compressed_audio_dir:
+		raise ValueError('Real export with original compressed-audio manifest requires --compressed-audio-dir')
 
-	selected_audio = stage_manifest_rows(
+	selected_compressed_audio = stage_manifest_rows(
 		release_root,
-		audio_manifest_rows,
-		'audio',
-		audio_extension,
-		audio_size_multiplier,
+		compressed_audio_manifest_rows,
+		'compressed_audio',
+		compressed_audio_extension,
+		compressed_audio_size_multiplier,
 		dummy=dummy,
-		source_path_func=None if audio_is_compressed else lambda row: compressed_audio_path(compressed_audio_dir, audio_extension, row),
-		progress_label='main_data audio',
+		source_path_func=None if compressed_audio_is_compressed else lambda row: compressed_audio_path(compressed_audio_dir, compressed_audio_extension, row),
+		progress_label='compressed audio',
+	)
+	selected_uncompressed_audio = stage_manifest_rows(
+		release_root,
+		read_manifest(UNCOMPRESSED_AUDIO_MANIFEST),
+		'uncompressed_audio',
+		'.wav',
+		1.0,
+		dummy=dummy,
+		progress_label='uncompressed audio',
 	)
 	selected_video = stage_manifest_rows(
 		release_root,
-		read_manifest(MAIN_VIDEO_MANIFEST),
+		read_manifest(VIDEO_MANIFEST),
 		'video',
 		'.mkv',
 		1.0,
 		dummy=dummy,
-		progress_label='main_data video',
+		progress_label='video',
 	)
 	selected_weather = stage_manifest_rows(
 		release_root,
-		read_manifest(MAIN_WEATHER_MANIFEST),
+		read_manifest(WEATHER_MANIFEST),
 		'weather',
 		'.db',
 		1.0,
 		dummy=dummy,
-		progress_label='main_data weather',
+		progress_label='weather',
 	)
 	write_metadata(
 		release_root,
-		'main_data',
-		selected_audio,
+		RELEASE_NAME,
+		selected_compressed_audio,
+		selected_uncompressed_audio,
 		selected_video,
 		selected_weather,
 		main_config['ecological_metadata']['file_path'],
 		config,
 		dummy,
 	)
-	return release_root, len(selected_audio), len(selected_video), len(selected_weather)
-
-
-def export_complementary_data(output_dir, config, main_config, dummy=True):
-	release_root = prepare_release_root(output_dir, 'complementary_data')
-	selected_audio = stage_manifest_rows(
-		release_root,
-		read_manifest(COMPLEMENTARY_AUDIO_MANIFEST),
-		'audio',
-		'.wav',
-		1.0,
-		dummy=dummy,
-		progress_label='complementary_data audio',
-	)
-	write_metadata(
-		release_root,
-		'complementary_data',
-		selected_audio,
-		[],
-		[],
-		main_config['ecological_metadata']['file_path'],
-		config,
-		dummy,
-	)
-	return release_root, len(selected_audio), 0
+	return release_root, len(selected_compressed_audio), len(selected_uncompressed_audio), len(selected_video), len(selected_weather)
 
 
 def main():
-	parser = argparse.ArgumentParser(description='Export staged data release directories.')
+	parser = argparse.ArgumentParser(description='Export the staged SND data release directory.')
 	parser.add_argument('output_dir')
 	parser.add_argument('--real', action='store_true', help='Copy real data files instead of creating empty placeholders.')
-	parser.add_argument('--compressed-audio-dir', help='Directory with compressed main_data audio files when the audio manifest points to original WAV files.')
+	parser.add_argument('--compressed-audio-dir', help='Directory with compressed audio files when the compressed-audio manifest points to original WAV files.')
 	args = parser.parse_args()
 
 	with open(DATA_RELEASE_CONFIG_PATH, 'r') as f:
@@ -271,15 +260,13 @@ def main():
 		main_config = yaml.safe_load(f)
 
 	dummy = not args.real
-	main_root, main_audio_count, main_video_count, main_weather_count = export_main_data(args.output_dir, config, main_config, dummy, args.compressed_audio_dir)
-	complementary_root, complementary_audio_count, _ = export_complementary_data(args.output_dir, config, main_config, dummy)
+	release_root, compressed_audio_count, uncompressed_audio_count, video_count, weather_count = export_data_release(args.output_dir, config, main_config, dummy, args.compressed_audio_dir)
 
-	print(f"Exported {main_root}")
-	print(f"Main data audio files: {main_audio_count}")
-	print(f"Main data video files: {main_video_count}")
-	print(f"Main data weather files: {main_weather_count}")
-	print(f"Exported {complementary_root}")
-	print(f"Complementary data audio files: {complementary_audio_count}")
+	print(f"Exported {release_root}")
+	print(f"Compressed audio files: {compressed_audio_count}")
+	print(f"Uncompressed audio files: {uncompressed_audio_count}")
+	print(f"Video files: {video_count}")
+	print(f"Weather files: {weather_count}")
 	if dummy:
 		print("Dummy data files are empty placeholders")
 

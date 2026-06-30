@@ -7,9 +7,9 @@ from src.common import artifact_path
 from src.data_release.documentation import FILES_FIELDS, sha256_file, write_csv, write_release_sha256sums
 
 
-RELEASE_NAMES = ['main_data', 'complementary_data']
+RELEASE_NAMES = ['2025_auklab_dataset']
 MAIN_AUDIO_COMPRESSION_RATIO = 0.04
-MAIN_AUDIO_MANIFEST = artifact_path('release_manifests.main_data_audio_manifest')
+COMPRESSED_AUDIO_MANIFEST = artifact_path('release_manifests.compressed_audio_manifest')
 ARCHIVE_FIELDS = [
 	'archive_name',
 	'release_name',
@@ -23,13 +23,11 @@ ARCHIVE_FIELDS = [
 ]
 
 RELEASE_MANIFESTS = {
-	'main_data': [
-		(artifact_path('release_manifests.main_data_audio_manifest'), 'audio', '.opus', MAIN_AUDIO_COMPRESSION_RATIO, 'data'),
-		(artifact_path('release_manifests.main_data_video_manifest'), 'video', '.mkv', 1.0, 'data'),
-		(artifact_path('release_manifests.main_data_weather_manifest'), 'weather', '.db', 1.0, 'data'),
-	],
-	'complementary_data': [
-		(artifact_path('release_manifests.complementary_data_audio_manifest'), 'audio', '.wav', 1.0, 'data'),
+	'2025_auklab_dataset': [
+		(artifact_path('release_manifests.compressed_audio_manifest'), 'compressed_audio', '.opus', MAIN_AUDIO_COMPRESSION_RATIO, 'data'),
+		(artifact_path('release_manifests.uncompressed_audio_manifest'), 'uncompressed_audio', '.wav', 1.0, 'data'),
+		(artifact_path('release_manifests.video_manifest'), 'video', '.mkv', 1.0, 'data'),
+		(artifact_path('release_manifests.weather_manifest'), 'weather', '.db', 1.0, 'data'),
 	],
 }
 
@@ -59,7 +57,7 @@ def read_manifest_sizes(release_name):
 		with open(manifest_path, 'r', newline='') as f:
 			for row in csv.DictReader(f):
 				row_multiplier = multiplier
-				if manifest_name == MAIN_AUDIO_MANIFEST and Path(row['file_name']).suffix == extension:
+				if manifest_name == COMPRESSED_AUDIO_MANIFEST and Path(row['file_name']).suffix == extension:
 					row_multiplier = 1.0
 
 				size_bytes = int(int(row['file_size_bytes']) * row_multiplier)
@@ -235,15 +233,17 @@ def write_sha256sums(output_dir, archive_records):
 
 def write_archive_readme(output_dir, archive_records):
 	release_names = sorted({row['release_name'] for row in archive_records})
+	release_name = release_names[0] if release_names else RELEASE_NAMES[0]
+	extract_script = f"extract_{release_name}.py"
 	metadata_archives = [row['archive_name'] for row in archive_records if row['archive_type'] == 'metadata']
 	release_lines = '\n'.join(f"- `{release_name}`" for release_name in release_names)
 	metadata_lines = '\n'.join(f"- `{archive_name}`" for archive_name in metadata_archives)
 	text = f"""
-# AukLab 2025 Data Release Archives
+# 2025 AukLab Dataset Archives
 
-This directory contains zip archives for the AukLab 2025 data release.
+This directory contains zip archives for the 2025 AukLab Dataset.
 
-The archive files are kept in one flat directory. Each zip file extracts into its own release directory, such as `main_data/` or `complementary_data/`, so the archives do not overwrite each other.
+The archive files are kept in one flat directory. Each zip file extracts into the `{release_name}/` release directory.
 
 Included releases:
 
@@ -259,16 +259,10 @@ Included releases:
 
 ## Start Here
 
-First extract the metadata archive for the release you want to use:
+First extract the metadata archive:
 
 ```bash
-unzip main_data_metadata.zip
-```
-
-or:
-
-```bash
-unzip complementary_data_metadata.zip
+unzip {release_name}_metadata.zip
 ```
 
 Metadata archives in this directory:
@@ -280,19 +274,19 @@ Then follow the README inside the extracted release directory. The extraction sc
 For example:
 
 ```bash
-python main_data/extract_main_data.py --archives-dir . --output-dir .
+python {release_name}/{extract_script} --archives-dir . --output-dir .
 ```
 
 To verify downloaded data archives without extracting them:
 
 ```bash
-python main_data/extract_main_data.py --archives-dir . --verify-only
+python {release_name}/{extract_script} --archives-dir . --verify-only
 ```
 
 To extract one archive at a time, verify it, and remove each data archive after successful verification:
 
 ```bash
-python main_data/extract_main_data.py --archives-dir . --output-dir . --verify-and-remove-in-place
+python {release_name}/{extract_script} --archives-dir . --output-dir . --verify-and-remove-in-place
 ```
 """
 	(output_dir / 'README.md').write_text(text.strip() + '\n', encoding='utf-8')

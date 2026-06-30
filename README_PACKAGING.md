@@ -2,10 +2,9 @@
 
 These notes describe the current release preparation workflow for maintainers.
 
-The goal is to produce two standalone release directories:
+The goal is to produce one SND release directory:
 
-- `main_data/`: primary SND deposit.
-- `complementary_data/`: complementary Zenodo deposit.
+- `2025_auklab_dataset/`: compressed audio, event-focused uncompressed audio, selected video, and weather data.
 
 Large source files and staged release outputs are not tracked in Git.
 
@@ -36,7 +35,7 @@ The expected local inputs are:
 - raw video files
 - WeatherLink SQLite databases
 - ecological metadata database
-- compressed main-data audio files, when packaging the final release
+- compressed audio files, when packaging the final release
 
 ## Validate Source Files
 
@@ -52,14 +51,13 @@ These scripts write generated file lists under `artefacts/file_validity/`.
 
 ## Build Manifests
 
-Build the main-data and complementary-data manifests:
+Build the data release manifests:
 
 ```bash
-python scripts/data_release/build_main_data_manifest.py --compressed-audio
-python scripts/data_release/build_complementary_data_manifest.py
+python scripts/data_release/build_data_manifest.py --compressed-audio
 ```
 
-Generated release manifests are written under `artefacts/release_manifests/`.
+Generated release manifests are written under `artefacts/release_manifests/` as `compressed_audio_manifest.csv`, `uncompressed_audio_manifest.csv`, `video_manifest.csv`, and `weather_manifest.csv`.
 
 ## Export Staged Data
 
@@ -77,9 +75,9 @@ python scripts/data_release/export_data.py /path/to/staged_release
 
 The export step creates:
 
-- `main_data/`
-- `complementary_data/`
-- per-release `metadata/` directories
+- `2025_auklab_dataset/`
+- `data/compressed_audio/`, `data/uncompressed_audio/`, `data/video/`, and `data/weather/`
+- a `metadata/` directory
 - release-root `README.md` files
 - release-root extraction scripts
 - `metadata/files.csv`
@@ -113,26 +111,26 @@ The archive output directory contains:
 - `README.md`: first-step extraction instructions for users.
 - `archives.csv`: structured archive manifest with archive sizes, SHA-256 checksums, archive type, release membership, and file counts.
 - `SHA256SUMS.txt`: standard SHA-256 checksum file for all zip archives, suitable for `sha256sum -c SHA256SUMS.txt`.
-- `main_data_metadata.zip` and `complementary_data_metadata.zip`: release READMEs, metadata, and extraction scripts.
-- `main_data_part_*.zip` and `complementary_data_part_*.zip`: data files only.
+- `2025_auklab_dataset_metadata.zip`: release README, metadata, and extraction script.
+- `2025_auklab_dataset_part_*.zip`: data files only.
 
 Users should extract the metadata archive first, then run the release extraction script. The extraction script verifies each data archive before extraction and verifies the files from that archive after extraction:
 
 ```bash
-unzip main_data_metadata.zip
-python main_data/extract_main_data.py --archives-dir . --output-dir .
+unzip 2025_auklab_dataset_metadata.zip
+python 2025_auklab_dataset/extract_2025_auklab_dataset.py --archives-dir . --output-dir .
 ```
 
 To verify downloaded data archives without extracting them:
 
 ```bash
-python main_data/extract_main_data.py --archives-dir . --verify-only
+python 2025_auklab_dataset/extract_2025_auklab_dataset.py --archives-dir . --verify-only
 ```
 
 To extract one archive at a time and remove each archive only after its extracted files verify correctly:
 
 ```bash
-python main_data/extract_main_data.py --archives-dir . --output-dir . --verify-and-remove-in-place
+python 2025_auklab_dataset/extract_2025_auklab_dataset.py --archives-dir . --output-dir . --verify-and-remove-in-place
 ```
 
 Add `--keep-going` to continue after failed archive or extraction checks and print the failed archive names at the end.

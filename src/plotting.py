@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import json
 import pandas as pd
 import numpy as np
@@ -67,20 +69,20 @@ EVENT_COLORS = {
     'chick_lost_at_utc': '#cc79a7',
 }
 STAGED_COVERAGE_SERIES = {
-    'main_data_opus': {
-        'release': 'main_data',
+    'compressed_audio_opus': {
+        'release': '2025_auklab_dataset',
         'extension': '.opus',
-        'title': 'Main data OPUS unique start times per hour',
+        'title': 'Compressed audio OPUS unique start times per hour',
     },
-    'main_data_mkv': {
-        'release': 'main_data',
+    'video_mkv': {
+        'release': '2025_auklab_dataset',
         'extension': '.mkv',
-        'title': 'Main data MKV unique start times per hour',
+        'title': 'Video MKV unique start times per hour',
     },
-    'complementary_data_wav': {
-        'release': 'complementary_data',
+    'uncompressed_audio_wav': {
+        'release': '2025_auklab_dataset',
         'extension': '.wav',
-        'title': 'Complementary data WAV unique start times per hour',
+        'title': 'Uncompressed audio WAV unique start times per hour',
     },
 }
 

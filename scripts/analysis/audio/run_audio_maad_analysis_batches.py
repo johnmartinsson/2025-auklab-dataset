@@ -16,7 +16,7 @@ if str(REPO_ROOT) not in sys.path:
 from src.common import artifact_path
 
 
-DEFAULT_MANIFEST_PATH = artifact_path('release_manifests.main_data_audio_manifest')
+DEFAULT_MANIFEST_PATH = artifact_path('release_manifests.compressed_audio_manifest')
 DEFAULT_OUTPUT_PARQUET = artifact_path('analysis.audio_maad_soundscape')
 DEFAULT_BATCH_DIR = artifact_path('analysis.audio_maad_soundscape_batches')
 

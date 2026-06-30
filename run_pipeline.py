@@ -7,11 +7,11 @@ placeholders. It writes outputs under artefacts/data_release/<YYYY-MM-DD>/ with
 staged_files/, archives/, and logs/ subdirectories. Plots are written under
 artefacts/plots/. Use --real to copy the real release files instead.
 
-The pipeline refreshes the compressed audio file list, runs file-level
-validation for audio, compressed audio, video, and weather, builds the main and
-complementary release manifests, runs audio data validity and MAAD soundscape
-analysis batches, exports staged release directories, packages archives, and
-produces release coverage, weather, MAAD, and staged release coverage plots.
+The pipeline can refresh the compressed audio file list, run file-level
+validation for audio, compressed audio, video, and weather, build the release
+manifests, run audio data validity and MAAD soundscape analysis batches,
+export the staged release directory, package archives, and produce release
+coverage, weather, MAAD, and staged release coverage plots.
 
 By default, file validation scans all available source files, while manifest
 building and valid audio/video coverage plots use the date windows in
@@ -24,8 +24,8 @@ elapsed time are written to run_pipeline_dummy.time or run_pipeline_real.time.
 
 Examples:
 	./run_pipeline.py
-	./run_pipeline.py --output-dir /media/usb-disk1/auklab_2025_data_release
-	./run_pipeline.py --real --output-dir /media/usb-disk1/auklab_2025_data_release
+	./run_pipeline.py --output-dir /media/usb-disk1/2025_auklab_dataset
+	./run_pipeline.py --real --output-dir /media/usb-disk1/2025_auklab_dataset
 """
 
 import argparse
@@ -38,7 +38,7 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent
 DEFAULT_OUTPUT_ROOT = REPO_ROOT / 'artefacts' / 'data_release'
-DEFAULT_COMPRESSED_AUDIO_ROOT = Path('/media/usb-disk1/auklab_2025_audio_visual_dataset/main_data/data/audio')
+DEFAULT_COMPRESSED_AUDIO_ROOT = Path('/media/usb-disk1/auklab_2025_audio_visual_dataset/2025_auklab_dataset/data/compressed_audio')
 DEFAULT_COMPRESSED_AUDIO_EXTENSION = '.opus'
 DEFAULT_MIN_COMPRESSED_AUDIO_FILES = 8000
 DEFAULT_ARCHIVE_SIZE_GB = 5.0
@@ -63,8 +63,10 @@ def parse_args():
 	parser.add_argument('--compressed-audio-extension', default=DEFAULT_COMPRESSED_AUDIO_EXTENSION)
 	parser.add_argument('--min-compressed-audio-files', type=int, default=DEFAULT_MIN_COMPRESSED_AUDIO_FILES)
 	parser.add_argument('--skip-data-validation', action='store_true', help='Skip source-file audio, compressed audio, video, and weather validation checks.')
+	parser.add_argument('--skip-refresh-compressed-list', action='store_true', help='Use the existing compressed_audio_files.txt and valid_compressed_audio_files.txt as-is.')
 	parser.add_argument('--skip-analysis', action='store_true', help='Skip audio data validity, MAAD soundscape analysis, and MAAD-derived plots.')
-	parser.add_argument('--analysis-file-count', type=int, default=DEFAULT_ANALYSIS_FILE_COUNT, help='Randomly select this many main-data audio manifest rows for each analysis. A value larger than the manifest size analyzes every row in random order.')
+	parser.add_argument('--skip-plots', action='store_true', help='Skip release coverage, weather, MAAD, and staged coverage plots.')
+	parser.add_argument('--analysis-file-count', type=int, default=DEFAULT_ANALYSIS_FILE_COUNT, help='Randomly select this many compressed-audio manifest rows for each analysis. A value larger than the manifest size analyzes every row in random order.')
 	parser.add_argument('--analysis-process-count', type=int, default=DEFAULT_ANALYSIS_PROCESS_COUNT, help='Number of parallel analysis batches to run for each audio analysis step.')
 	parser.add_argument('--analysis-seed', type=int, default=DEFAULT_ANALYSIS_SEED, help='Random seed used by the analysis batch scripts.')
 	parser.add_argument('--resume-analysis', action='store_true', help='Resume from existing merged analysis artifacts instead of overwriting them.')
@@ -175,8 +177,7 @@ def pipeline_steps(args, staged_files_dir, archives_dir, plots_dir):
 		])
 
 	steps.extend([
-		('build main data manifests', [python, 'scripts/data_release/build_main_data_manifest.py', '--compressed-audio']),
-		('build complementary data manifest', [python, 'scripts/data_release/build_complementary_data_manifest.py']),
+		('build data manifests', [python, 'scripts/data_release/build_data_manifest.py', '--compressed-audio']),
 	])
 
 	if not args.skip_analysis:
@@ -184,18 +185,6 @@ def pipeline_steps(args, staged_files_dir, archives_dir, plots_dir):
 			('run audio data validity analysis', [python, 'scripts/analysis/audio/run_audio_data_validity_batches.py', *analysis_args]),
 			('run MAAD soundscape analysis', [python, 'scripts/analysis/audio/run_audio_maad_analysis_batches.py', *analysis_args]),
 		])
-
-	plot_command = [
-		python,
-		'scripts/plots/produce_plots.py',
-		'--staged-files-dir',
-		str(staged_files_dir),
-		'--output-dir',
-		str(plots_dir),
-		'--no-ecological-events',
-	]
-	if args.skip_analysis:
-		plot_command.append('--skip-maad')
 
 	steps.extend([
 		('export staged release files', [python, 'scripts/data_release/export_data.py', str(staged_files_dir), *real_export_args]),
@@ -211,11 +200,22 @@ def pipeline_steps(args, staged_files_dir, archives_dir, plots_dir):
 				str(args.archive_size_gb),
 			],
 		),
-		(
-			'plot release coverage',
-			plot_command,
-		),
 	])
+
+	if not args.skip_plots:
+		plot_command = [
+			python,
+			'scripts/plots/produce_plots.py',
+			'--staged-files-dir',
+			str(staged_files_dir),
+			'--output-dir',
+			str(plots_dir),
+			'--no-ecological-events',
+		]
+		if args.skip_analysis:
+			plot_command.append('--skip-maad')
+
+		steps.append(('plot release coverage', plot_command))
 	return steps
 
 
@@ -242,7 +242,9 @@ def main():
 	print(f'Plots: {plots_dir}')
 	print(f'Logs: {logs_dir}')
 	print(f'Data validation: {"skipped" if args.skip_data_validation else "enabled"}')
+	print(f'Compressed audio list refresh: {"skipped" if args.skip_refresh_compressed_list else "enabled"}')
 	print(f'Analysis: {"skipped" if args.skip_analysis else "enabled"}')
+	print(f'Plots: {"skipped" if args.skip_plots else "enabled"}')
 	if not args.skip_analysis:
 		print(f'Analysis file count: {args.analysis_file_count}')
 		print(f'Analysis process count: {args.analysis_process_count}')
@@ -263,7 +265,9 @@ def main():
 		pipeline_log.write(f'Plots: {plots_dir}\n')
 		pipeline_log.write(f'Logs: {logs_dir}\n')
 		pipeline_log.write(f'Data validation: {"skipped" if args.skip_data_validation else "enabled"}\n')
+		pipeline_log.write(f'Compressed audio list refresh: {"skipped" if args.skip_refresh_compressed_list else "enabled"}\n')
 		pipeline_log.write(f'Analysis: {"skipped" if args.skip_analysis else "enabled"}\n')
+		pipeline_log.write(f'Plots: {"skipped" if args.skip_plots else "enabled"}\n')
 		if not args.skip_analysis:
 			pipeline_log.write(f'Analysis file count: {args.analysis_file_count}\n')
 			pipeline_log.write(f'Analysis process count: {args.analysis_process_count}\n')
@@ -274,20 +278,22 @@ def main():
 		else:
 			pipeline_log.write('Validation date window: unbounded\n')
 
-		refresh_started_at = time.perf_counter()
-		compressed_count = refresh_compressed_audio_list(
-			args.compressed_audio_root.expanduser().resolve(),
-			compressed_audio_files_path,
-			args.compressed_audio_extension,
-			args.min_compressed_audio_files,
-		)
-		refresh_seconds = time.perf_counter() - refresh_started_at
-		step_timings.append(('refresh compressed audio list', refresh_seconds))
-		pipeline_log.write(
-			f"\n== refresh compressed audio list ==\n"
-			f"Wrote {compressed_audio_files_path} with {compressed_count} compressed audio files\n"
-			f"refresh compressed audio list finished with exit code 0 in {refresh_seconds / 60:.1f} minutes\n"
-		)
+
+		if not args.skip_refresh_compressed_list:
+			refresh_started_at = time.perf_counter()
+			compressed_count = refresh_compressed_audio_list(
+				args.compressed_audio_root.expanduser().resolve(),
+				compressed_audio_files_path,
+				args.compressed_audio_extension,
+				args.min_compressed_audio_files,
+			)
+			refresh_seconds = time.perf_counter() - refresh_started_at
+			step_timings.append(('refresh compressed audio list', refresh_seconds))
+			pipeline_log.write(
+				f"\n== refresh compressed audio list ==\n"
+				f"Wrote {compressed_audio_files_path} with {compressed_count} compressed audio files\n"
+				f"refresh compressed audio list finished with exit code 0 in {refresh_seconds / 60:.1f} minutes\n"
+			)
 
 		for step_name, command in pipeline_steps(args, staged_files_dir, archives_dir, plots_dir):
 			elapsed_seconds = run_step(step_name, command, logs_dir, pipeline_log)

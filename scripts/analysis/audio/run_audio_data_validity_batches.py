@@ -16,7 +16,7 @@ from check_audio_data_validity import CSV_FIELDS
 from src.common import artifact_path
 
 
-DEFAULT_MANIFEST_PATH = artifact_path('release_manifests.main_data_audio_manifest')
+DEFAULT_MANIFEST_PATH = artifact_path('release_manifests.compressed_audio_manifest')
 DEFAULT_OUTPUT_CSV = artifact_path('analysis.audio_data_validity')
 DEFAULT_BATCH_DIR = artifact_path('analysis.audio_data_validity_batches')
 

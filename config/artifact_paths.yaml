@@ -13,8 +13,7 @@ artifacts:
       path: artefacts/file_validity/audio/valid_audio_files.txt
       produced_by: scripts/file_validity/audio/check_audio_file_validity.py
       used_by:
-        - scripts/data_release/build_main_data_manifest.py
-        - scripts/data_release/build_complementary_data_manifest.py
+        - scripts/data_release/build_data_manifest.py
         - scripts/data_release/compress_audio_files.py
         - scripts/plots/produce_plots.py
     invalid_audio_files:
@@ -32,7 +31,7 @@ artifacts:
       path: artefacts/file_validity/audio/valid_compressed_audio_files.txt
       produced_by: scripts/file_validity/audio/check_audio_file_validity.py
       used_by:
-        - scripts/data_release/build_main_data_manifest.py
+        - scripts/data_release/build_data_manifest.py
         - scripts/data_release/build_final_release.py
     invalid_compressed_audio_files:
       path: artefacts/file_validity/audio/invalid_compressed_audio_files.txt
@@ -42,7 +41,7 @@ artifacts:
       path: artefacts/file_validity/video/valid_video_files.txt
       produced_by: scripts/file_validity/video/check_video_file_validity.py
       used_by:
-        - scripts/data_release/build_main_data_manifest.py
+        - scripts/data_release/build_data_manifest.py
         - scripts/plots/produce_plots.py
     invalid_video_files:
       path: artefacts/file_validity/video/invalid_video_files.txt
@@ -51,16 +50,16 @@ artifacts:
     valid_weather_files:
       path: artefacts/file_validity/weather/valid_weather_files.txt
       produced_by: scripts/file_validity/weather/check_weather_file_validity.py
-      used_by: scripts/data_release/build_main_data_manifest.py
+      used_by: scripts/data_release/build_data_manifest.py
     invalid_weather_files:
       path: artefacts/file_validity/weather/invalid_weather_files.txt
       produced_by: scripts/file_validity/weather/check_weather_file_validity.py
       used_by: []
 
   release_manifests:
-    main_data_audio_manifest:
-      path: artefacts/release_manifests/main_data_audio_manifest.csv
-      produced_by: scripts/data_release/build_main_data_manifest.py
+    compressed_audio_manifest:
+      path: artefacts/release_manifests/compressed_audio_manifest.csv
+      produced_by: scripts/data_release/build_data_manifest.py
       used_by:
         - scripts/data_release/export_data.py
         - scripts/data_release/package_data.py
@@ -68,21 +67,21 @@ artifacts:
         - scripts/analysis/audio/run_audio_data_validity_batches.py
         - scripts/analysis/audio/run_audio_maad_analysis.py
         - scripts/analysis/audio/run_audio_maad_analysis_batches.py
-    main_data_video_manifest:
-      path: artefacts/release_manifests/main_data_video_manifest.csv
-      produced_by: scripts/data_release/build_main_data_manifest.py
+    uncompressed_audio_manifest:
+      path: artefacts/release_manifests/uncompressed_audio_manifest.csv
+      produced_by: scripts/data_release/build_data_manifest.py
       used_by:
         - scripts/data_release/export_data.py
         - scripts/data_release/package_data.py
-    main_data_weather_manifest:
-      path: artefacts/release_manifests/main_data_weather_manifest.csv
-      produced_by: scripts/data_release/build_main_data_manifest.py
+    video_manifest:
+      path: artefacts/release_manifests/video_manifest.csv
+      produced_by: scripts/data_release/build_data_manifest.py
       used_by:
         - scripts/data_release/export_data.py
         - scripts/data_release/package_data.py
-    complementary_data_audio_manifest:
-      path: artefacts/release_manifests/complementary_data_audio_manifest.csv
-      produced_by: scripts/data_release/build_complementary_data_manifest.py
+    weather_manifest:
+      path: artefacts/release_manifests/weather_manifest.csv
+      produced_by: scripts/data_release/build_data_manifest.py
       used_by:
         - scripts/data_release/export_data.py
         - scripts/data_release/package_data.py

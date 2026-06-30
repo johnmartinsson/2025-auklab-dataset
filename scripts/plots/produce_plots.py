@@ -51,8 +51,9 @@ def read_yaml(path):
 def coverage_date_window(args, data_release_config, media_type):
     media_start_date = getattr(args, f'{media_type}_coverage_start_date')
     media_end_date = getattr(args, f'{media_type}_coverage_end_date')
-    start_date = media_start_date or args.coverage_start_date or data_release_config['main_data'][media_type]['start_date']
-    end_date = media_end_date or args.coverage_end_date or data_release_config['main_data'][media_type]['end_date']
+    config_media_type = 'compressed_audio' if media_type == 'audio' else media_type
+    start_date = media_start_date or args.coverage_start_date or data_release_config[config_media_type]['start_date']
+    end_date = media_end_date or args.coverage_end_date or data_release_config[config_media_type]['end_date']
     return (
         parse_config_datetime(start_date),
         parse_config_datetime(end_date, is_end=True),
@@ -80,11 +81,7 @@ def produce_plot(manifest_path, media_type, output_path, start_time=None, end_ti
 
 
 def ecological_events_path(staged_files_dir):
-    path = staged_files_dir / 'main_data' / 'metadata' / 'ecological_events.csv'
-    if path.exists():
-        return path
-
-    path = staged_files_dir / 'complementary_data' / 'metadata' / 'ecological_events.csv'
+    path = staged_files_dir / '2025_auklab_dataset' / 'metadata' / 'ecological_events.csv'
     if path.exists():
         return path
 
@@ -145,7 +142,7 @@ def produce_staged_coverage_plots(
 
 
 def staged_weather_dir(staged_files_dir):
-    return staged_files_dir / 'main_data' / 'data' / 'weather'
+    return staged_files_dir / '2025_auklab_dataset' / 'data' / 'weather'
 
 
 def produce_weather_plots(weather_dir, start_time, end_time, output_dir, raw_weather_dir=None):
@@ -232,8 +229,8 @@ def main():
         staged_raw_weather_dir = staged_weather_dir(args.staged_files_dir) if args.staged_files_dir else None
         weather_dir = args.weather_dir or staged_raw_weather_dir or Path(main_config['weather']['weather_root'])
         raw_weather_dir = args.weather_dir or staged_raw_weather_dir
-        weather_start_date = args.weather_start_date or data_release_config['main_data']['weather']['start_date']
-        weather_end_date = args.weather_end_date or data_release_config['main_data']['weather']['end_date']
+        weather_start_date = args.weather_start_date or data_release_config['weather']['start_date']
+        weather_end_date = args.weather_end_date or data_release_config['weather']['end_date']
         weather_start_time = parse_config_datetime(weather_start_date)
         weather_end_time = parse_config_datetime(weather_end_date, is_end=True)
         weather_hourly_df = produce_weather_plots(
@@ -302,8 +299,8 @@ def main():
             print(f'Wrote {output_path}')
 
     if args.staged_files_dir:
-        staged_start_date = args.coverage_start_date or data_release_config['main_data']['audio']['start_date']
-        staged_end_date = args.coverage_end_date or data_release_config['main_data']['audio']['end_date']
+        staged_start_date = args.coverage_start_date or data_release_config['compressed_audio']['start_date']
+        staged_end_date = args.coverage_end_date or data_release_config['compressed_audio']['end_date']
         produce_staged_coverage_plots(
             args.staged_files_dir,
             args.output_dir,

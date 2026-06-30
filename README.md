@@ -1,15 +1,10 @@
-# AukLab 2025 Data Release Support
+# 2025 AukLab Dataset Support
 
 This repository contains:
-- the scripts and configuration used to prepare the AukLab 2025 audio-visual data release, and
-- TODO!!! source code and examples to get started with working with the AukLab 2025 audio-visual dataset.
+- the scripts and configuration used to prepare the 2025 AukLab Dataset, and
+- TODO!!! source code and examples to get started with working with the 2025 AukLab Dataset.
 
-It is a support repository, not the data release itself. The full data are intended to be hosted as two related deposits:
-
-- `main_data`: the main audio, video, and weather dataset, intended for Swedish SND.
-- `complementary_data`: original WAV audio around selected ecological events, intended for Zenodo.
-
-The two deposits are related but standalone. `main_data` contains the primary compressed audio, selected video, and weather data. `complementary_data` contains a smaller set of original audio files for event-focused use.
+It is a support repository, not the data release itself. The 2025 AukLab Dataset is intended to be hosted as one SND release containing compressed audio, event-focused uncompressed audio, selected video, and weather data.
 
 ## Repository Layout
 
@@ -39,7 +34,7 @@ The release preparation workflow is:
 
 1. Validate source files.
 2. Build release manifests.
-3. Export staged `main_data/` and `complementary_data/` directories.
+3. Export the staged `2025_auklab_dataset/` directory.
 4. Package the staged directories into archives.
 5. Verify checksums and review release metadata before upload.
 
@@ -47,6 +42,6 @@ See [README_PACKAGING.md](README_PACKAGING.md) for maintainer notes on the curre
 
 ## Citation And License
 
-Citation and license information are placeholders until the final SND and Zenodo records are assigned.
+Citation and license information are placeholders until the final SND record is assigned.
 
 Use [CITATION.cff](CITATION.cff) and [LICENSE](LICENSE) as reminders to update the final metadata before publication.

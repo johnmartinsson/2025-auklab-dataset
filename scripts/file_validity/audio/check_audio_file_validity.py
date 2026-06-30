@@ -321,7 +321,7 @@ def main():
 
     main_config, release_config = load_config()
     audio_config = main_config['audio']
-    compression_config = release_config['main_data']['audio']['compression']
+    compression_config = release_config['compressed_audio']['compression']
     start_time, end_time = parse_date_window(args)
 
     if args.mode == 'original':

@@ -56,9 +56,9 @@ class FileWindow:
 
 
 STAGED_SERIES = [
-	StagedSeries('main_data_opus', 'main_data', '.opus', 'audio', False),
-	StagedSeries('main_data_mkv', 'main_data', '.mkv', 'video', True),
-	StagedSeries('complementary_data_wav', 'complementary_data', '.wav', 'audio', False),
+	StagedSeries('compressed_audio_opus', '2025_auklab_dataset', '.opus', 'audio', False),
+	StagedSeries('video_mkv', '2025_auklab_dataset', '.mkv', 'video', True),
+	StagedSeries('uncompressed_audio_wav', '2025_auklab_dataset', '.wav', 'audio', False),
 ]
 
 
@@ -86,10 +86,9 @@ def normalize_staged_files_dir(path):
 
 
 def default_events_csv(staged_dir):
-	for release_name in ('main_data', 'complementary_data'):
-		candidate = staged_dir / release_name / 'metadata' / 'ecological_events.csv'
-		if candidate.exists():
-			return candidate
+	candidate = staged_dir / '2025_auklab_dataset' / 'metadata' / 'ecological_events.csv'
+	if candidate.exists():
+		return candidate
 	raise FileNotFoundError(f'No metadata/ecological_events.csv found under {staged_dir}')
 
 
@@ -477,7 +476,7 @@ def parse_debug_series(value):
 
 def main():
 	parser = argparse.ArgumentParser(
-		description='Count ecological breeding events covered by staged main_data OPUS, main_data MKV, and complementary_data WAV files.'
+		description='Count ecological breeding events covered by staged compressed audio OPUS, video MKV, and uncompressed audio WAV files.'
 	)
 	parser.add_argument('staged_files_dir', nargs='?', help='Path to staged_files, or to a data-release output directory containing staged_files. Defaults to the newest artefacts/data_release/*/staged_files directory.')
 	parser.add_argument('--events-csv', help='Ecological events CSV to use. Defaults to metadata/ecological_events.csv in the staged release.')
