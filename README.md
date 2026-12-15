@@ -3,6 +3,10 @@
 This repository contains:
 - the scripts and configuration used to prepare the 2025 AukLab Dataset, and
 - TODO!!! source code and examples to get started with working with the 2025 AukLab Dataset.
+- [ ] add a download script pointing towards the SND/SLU data
+- [ ] add potential subset download scripts based on archive manifests
+- [ ] add a proper example of how to load and work with the data centered around some of the ecological events
+- [ ] add revised event time stamps if applicable
 
 It is a support repository, not the data release itself. The 2025 AukLab Dataset is intended to be hosted as one SND release containing compressed audio, event-focused uncompressed audio, selected video, and weather data.
 
